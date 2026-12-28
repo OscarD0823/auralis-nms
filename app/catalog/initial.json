@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "origin": "Tablas de No Man’s Sky, consultadas en NMSE",
+  "seeds": [
+    {
+      "id": "squid-ivory",
+      "name": "Calamar blanco y lila",
+      "seed": "0xE732B974BCB3DF73",
+      "scene": "MODELS/COMMON/SPACECRAFT/S-CLASS/S-CLASS_PROC.SCENE.MBIN"
+    },
+    {
+      "id": "squid-amber",
+      "name": "Calamar amarillo y azul",
+      "seed": "0xCA7BEE888FE45411",
+      "scene": "MODELS/COMMON/SPACECRAFT/S-CLASS/S-CLASS_PROC.SCENE.MBIN"
+    },
+    {
+      "id": "squid-crimson",
+      "name": "Calamar rojo y violeta",
+      "seed": "0xC56D6DA0CF0B4AA4",
+      "scene": "MODELS/COMMON/SPACECRAFT/S-CLASS/S-CLASS_PROC.SCENE.MBIN"
+    },
+    {
+      "id": "royal-crimson",
+      "name": "Royal rojo y dorado",
+      "seed": "0xEEE6708FA19D795E",
+      "scene": "MODELS/COMMON/SPACECRAFT/S-CLASS/S-CLASS_PROC.SCENE.MBIN"
+    }
+  ]
+}

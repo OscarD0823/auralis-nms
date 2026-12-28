@@ -1,0 +1,29 @@
+{
+  "name": "auralis-nms",
+  "productName": "Auralis NMS",
+  "version": "0.1.0",
+  "description": "Hangar, editor de guardados y gestor de mods para No Man’s Sky.",
+  "author": "OscarD0823",
+  "private": true,
+  "license": "UNLICENSED",
+  "main": "app/desktop/launch.cjs",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.cjs",
+    "test:desktop": "electron tests/desktop.cjs",
+    "package:win": "node scripts/package.cjs",
+    "catalog:build": "node scripts/catalog.cjs"
+  },
+  "dependencies": {
+    "lossless-json": "^4.2.0",
+    "saxes": "^6.0.0",
+    "yauzl": "^3.4.0"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.0.0",
+    "electron": "44.13.3"
+  }
+}

@@ -1,0 +1,198 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { read, decodeDocument, decodeLz4, openDocument, exportDocument, applyDocument } = require('../app/core/save.cjs');
+const { loadCatalog, normaliseCatalog, rewardStatus, unlockRewards } = require('../app/core/catalog.cjs');
+const fleet = require('../app/core/fleet.cjs');
+const mods = require('../app/core/mods.cjs');
+const { demo } = require('../app/core/demo.cjs');
+const catalog = normaliseCatalog(require('../app/catalog/default.json'));
+const { gameFixture, hgBlock, zipFixture } = require('./fixtures.cjs');
+
+async function scratch(t) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'auralis-nms-test-'));
+  t.after(async () => {
+    if (path.dirname(path.resolve(root)) === path.resolve(os.tmpdir()) && path.basename(root).startsWith('auralis-nms-test-')) {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+  return root;
+}
+
+test('lee guardados HG por bloques con claves compactas y números de 64 bits', async (t) => {
+  const directory = await scratch(t);
+  const raw = Buffer.from('{"F2P":4735,"vLc":{"6f=":{"@Cs":[],";Du":[],"F?0":[]}},"Preserve":18446744073709551615,"Otro":"Órbita"}\0');
+  const cut = raw.indexOf(Buffer.from('Ó')) + 1;
+  const file = path.join(directory, 'save.hg');
+  await fs.writeFile(file, Buffer.concat([hgBlock(raw.subarray(0, cut)), hgBlock(raw.subarray(cut))]));
+  const slot = await openDocument(file);
+  assert.equal(slot.kind, 'slot');
+  assert.equal(slot.format, 'HG · LZ4');
+  assert.equal(slot.writable, false);
+  assert.equal(slot.root.Preserve.value, '18446744073709551615');
+  const copy = path.join(directory, 'editado.json');
+  await exportDocument(slot, copy);
+  const result = await fs.readFile(copy, 'utf8');
+  assert.match(result, /18446744073709551615/);
+  assert.match(result, /Órbita/);
+  await assert.rejects(exportDocument(slot, copy), /Ya existe/);
+  const overlap = Buffer.concat([Buffer.from([0x32]), Buffer.from('abc'), Buffer.from([3, 0, 0x50]), Buffer.from('defgh')]);
+  assert.equal(decodeLz4(overlap, 14).toString(), 'abcabcabcdefgh');
+  assert.throws(() => decodeDocument(hgBlock('{"a":5}').subarray(0, -1)), /Tamaño de bloque/);
+});
+
+test('desbloquea Twitch y expediciones por lotes de forma idempotente', () => {
+  const input = '{"F2P":500,"B89":{"<5B":["^TWITCH_001","^LOCAL_UNKNOWN"],"d4U":[],"Other":true}}\0';
+  const account = decodeDocument(Buffer.from(input), 'accountdata.hg');
+  assert.equal(account.kind, 'account');
+  assert.equal(unlockRewards(account, catalog, { kind: 'twitch' }), 434);
+  assert.equal(rewardStatus(account, 'twitch').size, 436);
+  assert.equal(unlockRewards(account, catalog, { kind: 'twitch' }), 0);
+  assert.equal(unlockRewards(account, catalog, { kind: 'expedition', expedition: 2 }), 6);
+  assert.equal(rewardStatus(account, 'expedition').size, 6);
+  assert.equal(account.settings.Other, true);
+  assert.equal(account.dirty, true);
+  assert.equal(catalog.rewards.filter((entry) => entry.kind === 'expedition').length, 293);
+});
+
+test('crea un respaldo antes de aplicar cambios a un archivo independiente', async (t) => {
+  const root = await scratch(t);
+  const file = path.join(root, 'accountdata.hg');
+  const original = '{"UserSettingsData":{"UnlockedTwitchRewards":[],"UnlockedSeasonRewards":[]}}\0\0';
+  await fs.writeFile(file, original);
+  const account = await openDocument(file);
+  assert.equal(account.writable, true);
+  unlockRewards(account, catalog, { kind: 'twitch', id: '^TWITCH_002' });
+  await exportDocument(account, path.join(root, 'copia.json'));
+  const backups = path.join(root, 'respaldo');
+  const backup = await applyDocument(account, backups);
+  assert.equal(await fs.readFile(path.join(backups, backup), 'utf8'), original);
+  assert.match(await fs.readFile(file, 'utf8'), /\^TWITCH_002[^\0]*\0\0$/);
+  assert.equal(account.dirty, false);
+  await fs.writeFile(path.join(root, 'mf_accountdata.hg'), 'companion fixture');
+  assert.equal((await openDocument(file)).writable, false);
+  unlockRewards(account, catalog, { kind: 'twitch', id: '^TWITCH_003' });
+  await assert.rejects(applyDocument(account, backups), /Guardar copia JSON/);
+});
+
+test('rechaza guardar sobre un original que cambió desde que se abrió', async (t) => {
+  const root = await scratch(t);
+  const file = path.join(root, 'account.json');
+  await fs.writeFile(file, '{"UnlockedTwitchRewards":[],"UnlockedSeasonRewards":[]}');
+  const account = await openDocument(file);
+  unlockRewards(account, catalog, { kind: 'twitch', id: '^TWITCH_002' });
+  const concurrent = '{"UnlockedTwitchRewards":[],"UnlockedSeasonRewards":["^OTHER"]}';
+  await fs.writeFile(file, concurrent);
+  await assert.rejects(applyDocument(account, path.join(root, 'backup')), /cambió en disco/);
+  assert.equal(await fs.readFile(file, 'utf8'), concurrent);
+});
+
+test('edita una nave fabricada y aplica diseños raros solo a la familia compatible', () => {
+  const { slot } = demo(catalog);
+  const player = slot.contexts[0].player;
+  let [crafted, exotic] = fleet.describeShips(player, catalog);
+  const [cockpit, engine] = crafted.slots;
+  const next = cockpit.items[1].id;
+  assert.equal(fleet.updateShip(slot, catalog, { context: 'base', index: 0, name: 'Nuevo caza', parts: { [cockpit.id]: next } }), true);
+  [crafted] = fleet.describeShips(player, catalog);
+  assert.equal(crafted.name, 'Nuevo caza');
+  assert.equal(crafted.slots[0].selected, next);
+  assert.equal(crafted.slots[1].selected, engine.selected);
+  assert.throws(() => fleet.updateShip(slot, catalog, { context: 'base', index: 0, name: 'Sin aplicar', preset: 'squid-crimson' }), /misma familia/);
+  assert.equal(fleet.describeShips(player, catalog)[0].name, 'Nuevo caza');
+  fleet.updateShip(slot, catalog, { context: 'base', index: exotic.index, preset: 'squid-crimson' });
+  exotic = fleet.describeShips(player, catalog)[1];
+  assert.equal(exotic.seed, '0xC56D6DA0CF0B4AA4');
+});
+
+test('edita los módulos de una corbeta y transfiere únicamente el plano', () => {
+  const { slot } = demo(catalog);
+  const player = slot.contexts[0].player;
+  const [original] = fleet.describeCorvettes(player);
+  assert.equal(original.name, 'Bóveda Boreal');
+  assert.equal(original.slot, 2);
+  const first = { context: 'base', index: original.index, partIndex: 0 };
+  assert.equal(fleet.updateCorvette(slot, catalog, { ...first, part: 'B_COK_B', position: [2, 1.5, -3] }), true);
+  const changed = fleet.describeCorvettes(player)[0].parts[0];
+  assert.equal(changed.part, '^B_COK_B');
+  assert.deepEqual(changed.position, [2, 1.5, -3]);
+  const design = fleet.blueprint(slot, first);
+  const recreated = demo(catalog).slot;
+  assert.equal(fleet.importBlueprint(recreated, first, design), true);
+  const base = recreated.contexts[0].player.PersistentPlayerBases;
+  assert.equal(read(read(base[0], 'BaseType'), 'PersistentBaseTypes'), 'HomePlanetBase');
+  assert.equal(fleet.describeCorvettes(recreated.contexts[0].player)[0].slot, 2);
+  assert.deepEqual(fleet.describeCorvettes(recreated.contexts[0].player)[0].parts[0].position, [2, 1.5, -3]);
+});
+
+test('edita los datos de una fragata dentro del contexto seleccionado', () => {
+  const { slot } = demo(catalog);
+  const player = slot.contexts[0].player;
+  const [frigate] = fleet.describeFrigates(player);
+  const stats = [...frigate.stats];
+  stats[0] = 18;
+  assert.equal(fleet.updateFrigate(slot, { context: 'base', index: frigate.index, name: 'Longitud', stats }), true);
+  assert.equal(fleet.describeFrigates(player)[0].name, 'Longitud');
+  assert.equal(fleet.describeFrigates(player)[0].stats[0], 18);
+  assert.throws(() => fleet.updateFrigate(slot, { context: 'expedition', index: frigate.index, name: 'Otro' }), /Abre una partida/);
+});
+
+test('importa datos de un parche posterior conservando el catálogo de piezas', async (t) => {
+  const root = await scratch(t);
+  const file = path.join(root, 'Rewards.json');
+  await fs.writeFile(file, JSON.stringify([
+    { Id: '^TWITCH_999', Name: 'Nuevo drop de prueba', Category: 'twitch' },
+    { Id: '^EXPD_TEST_REWARD', Name: 'Premio de prueba', Category: 'season', SeasonId: 24, StageId: 5 },
+  ]));
+  const next = await loadCatalog(file, catalog, '7.17');
+  assert.equal(next.game, '7.17');
+  assert.equal(next.rewards.length, 2);
+  assert.equal(next.corvetteParts.length, catalog.corvetteParts.length);
+  assert.equal(next.seeds.length, catalog.seeds.length);
+  await assert.rejects(loadCatalog(file, catalog, ''), /versión del juego/);
+});
+
+test('instala ZIP y carpeta, bloquea colisiones y recupera un mod retirado', async (t) => {
+  const root = await scratch(t);
+  const { game } = await gameFixture(root);
+  const zip = path.join(root, 'Orbit.zip');
+  await fs.writeFile(zip, zipFixture('GAMEDATA/MODS/Orbit/METADATA/TEST.MBIN', 'datos del mod'));
+  assert.equal(await mods.installMod(game, zip), 'Orbit');
+  const deployed = path.join(game, 'GAMEDATA', 'MODS', 'Orbit', 'METADATA', 'TEST.MBIN');
+  assert.equal(await fs.readFile(deployed, 'utf8'), 'datos del mod');
+  await assert.rejects(mods.installMod(game, zip), /Ya hay un mod/);
+  await mods.moveMod(game, { key: 'Orbit', state: 'active', action: 'disable' });
+  await assert.rejects(fs.stat(deployed), { code: 'ENOENT' });
+  await mods.moveMod(game, { key: 'Orbit', state: 'inactive', action: 'enable' });
+  await mods.moveMod(game, { key: 'Orbit', state: 'active', action: 'uninstall' });
+  const [retired] = (await mods.listMods(game)).mods;
+  assert.deepEqual([retired.name, retired.state], ['Orbit', 'removed']);
+  await mods.moveMod(game, { key: retired.key, state: 'removed', action: 'restore' });
+  const [restored] = (await mods.listMods(game)).mods;
+  assert.equal(restored.state, 'inactive');
+  const folder = path.join(root, 'Prism');
+  await fs.mkdir(path.join(folder, 'MODELS'), { recursive: true });
+  await fs.writeFile(path.join(folder, 'MODELS', 'PRISM.SCENE.MBIN'), 'fixture');
+  assert.equal(await mods.installMod(game, folder), 'Prism');
+  assert.equal((await mods.listMods(game)).mods.length, 2);
+});
+
+test('detecta PAK antiguos y respalda la configuración global de mods', async (t) => {
+  const root = await scratch(t);
+  const { game, settings } = await gameFixture(root);
+  const zip = path.join(root, 'legacy.zip');
+  await fs.writeFile(zip, zipFixture('Legacy.pak', 'fixture de formato antiguo'));
+  await assert.rejects(mods.installMod(game, zip), /formato PAK/);
+  const file = path.join(settings, 'GCMODSETTINGS.MXML');
+  const original = '<Data><Property name="DisableAllMods" value="true" /><Property name="Other" value="true" /></Data>';
+  await fs.writeFile(file, original);
+  assert.equal((await mods.listMods(game)).globalDisabled, true);
+  assert.equal(await mods.enableGameMods(game), true);
+  assert.equal((await mods.listMods(game)).globalDisabled, false);
+  assert.match(await fs.readFile(file, 'utf8'), /name="Other" value="true"/);
+  const storage = path.join(game, 'GAMEDATA', '.auralis-nms');
+  const backup = (await fs.readdir(storage)).find((name) => /^GCMODSETTINGS-/.test(name));
+  assert.equal(await fs.readFile(path.join(storage, backup), 'utf8'), original);
+});

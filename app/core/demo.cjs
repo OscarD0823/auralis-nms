@@ -1,0 +1,31 @@
+const { decodeDocument } = require('./save.cjs');
+
+function demo(catalog) {
+  const model = catalog.fabrication[0];
+  const ship = (Name, Filename, Seed, InventoryClass) => ({ Name, Resource: { Filename, Seed: [true, Seed] }, Inventory: { Class: { InventoryClass } } });
+  const corvettePart = (ObjectID, Position) => ({ ObjectID: `^${ObjectID}`, Position: [...Position, 1], At: [0, 0, 1], Up: [0, 1, 0] });
+  const player = {
+    ShipOwnership: [
+      ship('Correo de Cobre', model.scene, '0x436F70706572', 'A'),
+      ship('Luz de Nácar', catalog.seeds[0].scene, catalog.seeds[0].seed, 'S'),
+      ship('Bóveda Boreal', 'MODELS/COMMON/SPACECRAFT/BIGGS/BIGGS.SCENE.MBIN', '0xB0A1', 'A'),
+    ],
+    CharacterCustomisationData: [null, null, null, { SelectedPreset: '^', CustomData: { DescriptorGroups: model.slots.flatMap((slot) => slot.items[0].groups.map((group) => `^${group}`)) } }],
+    PersistentPlayerBases: [
+      { BaseType: { PersistentBaseTypes: 'HomePlanetBase' }, Name: 'Base del ejemplo', UserData: 0, Objects: [] },
+      { BaseType: { PersistentBaseTypes: 'PlayerShipBase' }, UserData: 2, Objects: [corvettePart('B_COK_A', [0, 0, 2]), corvettePart('B_COK_B', [0, 0, 0])] },
+    ],
+    FleetFrigates: [
+      { CustomName: 'Umbral Gris', FrigateClass: { FrigateClass: 'Combat' }, Race: { AlienRace: 'Warriors' }, ResourceSeed: [true, '0x1192'], TraitIDs: ['^', '^', '^', '^', '^'], Stats: [16, 4, 3, 7], TotalNumberOfExpeditions: 12 },
+      { CustomName: 'Vela del Norte', FrigateClass: { FrigateClass: 'Exploration' }, Race: { AlienRace: 'Explorers' }, ResourceSeed: [true, '0x183A'], TraitIDs: ['^', '^', '^', '^', '^'], Stats: [3, 15, 5, 7], TotalNumberOfExpeditions: 7 },
+    ],
+  };
+  const account = { Version: 500, UserSettingsData: { UnlockedSeasonRewards: [], UnlockedTwitchRewards: ['^TWITCH_001'] } };
+  const slot = { Version: 4735, Platform: 'Win|Final', BaseContext: { PlayerStateData: player } };
+  return {
+    account: { ...decodeDocument(Buffer.from(JSON.stringify(account))), filename: 'cuenta-demostración.json', dirty: false, demo: true },
+    slot: { ...decodeDocument(Buffer.from(JSON.stringify(slot))), filename: 'hangar-demostración.json', dirty: false, demo: true },
+  };
+}
+
+module.exports = { demo };
