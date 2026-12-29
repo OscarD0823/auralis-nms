@@ -1,6 +1,7 @@
 const { execFile, spawn } = require('node:child_process');
 const { promisify } = require('node:util');
 const { createInterface } = require('node:readline');
+const { setTimeout: delay } = require('node:timers/promises');
 const path = require('node:path');
 const { inspect } = require('../core/files.cjs');
 
@@ -13,7 +14,12 @@ const MESSAGES = {
   14: 'Hay más de una ventana de esa instalación abierta.',
   15: 'No se pudo conectar con ViGEmBus. Puedes volver a los controles del juego con el teclado.',
 };
-const PAD_BUTTONS = new Set(['view', 'up', 'down', 'left', 'right', 'a', 'b', 'x', 'y', 'lb', 'rb', 'stick-up', 'stick-down', 'stick-left', 'stick-right']);
+const PAD_BUTTONS = new Set([
+  'view', 'a', 'b', 'x', 'y', 'lb', 'rb',
+  'up', 'down', 'left', 'right',
+  'stick-up', 'stick-down', 'stick-left', 'stick-right',
+  'right-stick-up', 'right-stick-down', 'right-stick-left', 'right-stick-right',
+]);
 
 function gameBindings(input = {}) {
   const value = (key) => typeof key === 'string' && /^[0-9]$/.test(key) ? key : '';
@@ -80,9 +86,11 @@ function createGameControls({ resources, packaged }) {
       const reader = createInterface({ input: child.stdout, crlfDelay: Infinity });
       child.on('error', () => reader.close());
       child.stdin.on('error', () => reader.close());
-      controller = { root, child, lines: reader[Symbol.asyncIterator]() };
+      const session = { root, child, lines: reader[Symbol.asyncIterator](), readyAt: 0 };
+      controller = session;
       try {
-        await readPadStatus(controller);
+        await readPadStatus(session);
+        session.readyAt = performance.now() + 1000;
       } catch (error) {
         stopPad();
         throw error;
@@ -93,11 +101,15 @@ function createGameControls({ resources, packaged }) {
     return 'Mando conectado.';
   }
 
-  async function pressPad(root, button) {
+  async function pressPad(root, button, { focus = true } = {}) {
+    if (!focus && !(await call(root, 'probe-foreground')).ok) return;
     await connectPad(root);
-    await perform(root, 'focus');
     const session = controller;
     if (!session) throw new Error('El mando virtual se desconectó.');
+    const remaining = session.readyAt - performance.now();
+    if (remaining > 0) await delay(remaining);
+    if (focus) await perform(root, 'focus');
+    if (controller !== session) throw new Error('El mando virtual se desconectó.');
     session.child.stdin.write(`pad-${button}\n`);
     try {
       await readPadStatus(session);

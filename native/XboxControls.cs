@@ -25,6 +25,8 @@ internal static class XboxControls
     {
         { "pad-stick-left", -24000 }, { "pad-stick-right", 24000 },
         { "pad-stick-down", -24000 }, { "pad-stick-up", 24000 },
+        { "pad-right-stick-left", -24000 }, { "pad-right-stick-right", 24000 },
+        { "pad-right-stick-down", -24000 }, { "pad-right-stick-up", 24000 },
     };
 
     internal static int Probe()
@@ -70,8 +72,11 @@ internal static class XboxControls
         if (status != 0) return status;
         if (!isButton)
         {
-            bool horizontal = key == "pad-stick-left" || key == "pad-stick-right";
-            Xbox360Axis axis = horizontal ? Xbox360Axis.LeftThumbX : Xbox360Axis.LeftThumbY;
+            bool rightStick = key.StartsWith("pad-right-stick-", StringComparison.Ordinal);
+            bool horizontal = key.EndsWith("-left", StringComparison.Ordinal) || key.EndsWith("-right", StringComparison.Ordinal);
+            Xbox360Axis axis = rightStick
+                ? (horizontal ? Xbox360Axis.RightThumbX : Xbox360Axis.RightThumbY)
+                : (horizontal ? Xbox360Axis.LeftThumbX : Xbox360Axis.LeftThumbY);
             controller.SetAxisValue(axis, position);
             try { Thread.Sleep(260); }
             finally { controller.SetAxisValue(axis, 0); }

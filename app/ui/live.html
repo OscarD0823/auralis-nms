@@ -67,18 +67,25 @@
       <p class="hint" id="game-hint">El botón vuelve al juego. Pulsa allí la tecla indicada.</p>
       <p class="hint" id="keyboard-hint">Asigna un atajo en el menú rápido del juego con <kbd>Ctrl</kbd> + número.</p>
       <div id="pad-surface" hidden>
-        <label class="input-mode pad-mode">Flechas del mando <select id="pad-direction"><option value="dpad">Cruceta</option><option value="stick">Palanca</option></select></label>
+        <div class="input-mode pad-mode">
+          <span>Flechas del mando <small id="mode-key"></small></span>
+          <div role="group" aria-label="Flechas del mando">
+            <button type="button" data-pad-mode="dpad" aria-pressed="true">Cruceta</button>
+            <button type="button" data-pad-mode="stick" aria-pressed="false">Palanca izq.</button>
+            <button type="button" data-pad-mode="right-stick" aria-pressed="false">Palanca der.</button>
+          </div>
+        </div>
         <div class="pad-buttons" aria-label="Botones del mando virtual">
-          <button type="button" data-pad="left" aria-label="Izquierda">←</button>
-          <button type="button" data-pad="up" aria-label="Arriba">↑</button>
-          <button type="button" data-pad="down" aria-label="Abajo">↓</button>
-          <button type="button" data-pad="right" aria-label="Derecha">→</button>
-          <button type="button" data-pad="a" aria-label="A, mantener para aceptar">A</button>
-          <button type="button" data-pad="b" aria-label="B, volver">B</button>
-          <button type="button" data-pad="x">X</button>
-          <button type="button" data-pad="y">Y</button>
-          <button type="button" data-pad="lb" aria-label="LB, pestaña anterior">LB</button>
-          <button type="button" data-pad="rb" aria-label="RB, pestaña siguiente">RB</button>
+          <button type="button" data-pad="left" aria-label="Izquierda">←<span aria-hidden="true"></span></button>
+          <button type="button" data-pad="up" aria-label="Arriba">↑<span aria-hidden="true"></span></button>
+          <button type="button" data-pad="down" aria-label="Abajo">↓<span aria-hidden="true"></span></button>
+          <button type="button" data-pad="right" aria-label="Derecha">→<span aria-hidden="true"></span></button>
+          <button type="button" data-pad="a" aria-label="A, mantener para aceptar">A<span aria-hidden="true"></span></button>
+          <button type="button" data-pad="b" aria-label="B, volver">B<span aria-hidden="true"></span></button>
+          <button type="button" data-pad="x" aria-label="X">X<span aria-hidden="true"></span></button>
+          <button type="button" data-pad="y" aria-label="Y">Y<span aria-hidden="true"></span></button>
+          <button type="button" data-pad="lb" aria-label="LB, pestaña anterior">LB<span aria-hidden="true"></span></button>
+          <button type="button" data-pad="rb" aria-label="RB, pestaña siguiente">RB<span aria-hidden="true"></span></button>
         </div>
       </div>
       <div class="editor-links" aria-label="Abrir editor de guardados">

@@ -9,8 +9,8 @@ const gameHint = document.querySelector('#game-hint');
 const keyboardHint = document.querySelector('#keyboard-hint');
 const padKeys = [...document.querySelectorAll('.pad-key')];
 const padSurface = document.querySelector('#pad-surface');
-const padDirection = document.querySelector('#pad-direction');
-const padButtons = [...padSurface.querySelectorAll('button')];
+const padModes = [...padSurface.querySelectorAll('[data-pad-mode]')];
+const padButtons = [...padSurface.querySelectorAll('[data-pad]')];
 const directions = new Set(['up', 'down', 'left', 'right']);
 const gameButtons = [...document.querySelectorAll('[data-game]')];
 const editorButtons = [...document.querySelectorAll('[data-editor]')];
@@ -20,6 +20,8 @@ let bindings = {};
 let ready = false;
 let gamepad = false;
 let pending = false;
+let padMode = 'dpad';
+let padShortcuts = {};
 
 function setStatus(message, state = '') {
   status.textContent = message;
@@ -43,11 +45,22 @@ function updateControls() {
   inputMode.value = bindings.input ?? 'manual';
   inputMode.disabled = pending;
   inputMode.querySelector('[value=gamepad]').disabled = !gamepad;
-  gameHint.textContent = usingPad ? (gamepad ? 'Elige la acción en el juego con los botones del mando.' : 'El mando virtual no está disponible en esta sesión.') : automatic ? 'Windows envía la tecla. La respuesta depende de la sesión del juego.' : 'El botón vuelve al juego. Pulsa allí la tecla indicada.';
+  if (usingPad) {
+    gameHint.textContent = !gamepad ? 'El mando virtual no está disponible en esta sesión.' : Object.keys(padShortcuts).length
+      ? 'Con el juego al frente, usa Ctrl + Mayús y la tecla indicada.'
+      : 'Elige la acción en el juego con los botones del mando.';
+  } else {
+    gameHint.textContent = automatic ? 'Windows envía la tecla. La respuesta depende de la sesión del juego.' : 'El botón vuelve al juego. Pulsa allí la tecla indicada.';
+  }
   keyboardHint.hidden = usingPad;
   padSurface.hidden = !usingPad;
-  for (const key of padKeys) key.hidden = !usingPad;
-  document.querySelector('#inventory-key').textContent = usingPad ? 'Vista' : 'Tab';
+  for (const key of padKeys) {
+    key.hidden = !usingPad;
+    key.textContent = padShortcuts.quick ? `↓ ${padShortcuts.quick}` : '↓';
+  }
+  document.querySelector('#inventory-key').textContent = usingPad ? padShortcuts.view ?? 'Vista' : 'Tab';
+  for (const button of padButtons) button.querySelector('span').textContent = padShortcuts[button.dataset.pad] ?? '';
+  document.querySelector('#mode-key').textContent = padShortcuts.mode ?? '';
   for (const button of gameButtons) {
     const detail = button.querySelector('small');
     const action = button.dataset.game;
@@ -64,6 +77,7 @@ async function run(command, data) {
     const next = await api.call(command, data);
     if (next.error) throw new Error(next.error);
     if (next.bindings) bindings = next.bindings;
+    if (next.padShortcuts) padShortcuts = next.padShortcuts;
     if (next.game) {
       ready = next.game.ready;
       gamepad = next.gamepad;
@@ -86,13 +100,33 @@ for (const select of selects) {
   select.addEventListener('change', () => void run('bindings', { ...bindings, [select.dataset.binding]: select.value }));
 }
 for (const button of gameButtons) button.addEventListener('click', () => void run('game', { action: button.dataset.game }));
-for (const button of padButtons) {
-  button.addEventListener('click', () => {
-    const key = button.dataset.pad;
-    const command = padDirection.value === 'stick' && directions.has(key) ? `stick-${key}` : key;
-    void run('pad', { button: command });
-  });
+function selectPadMode(mode) {
+  padMode = mode.dataset.padMode;
+  for (const option of padModes) option.setAttribute('aria-pressed', String(option === mode));
 }
+
+function runPad(key, shortcut = false) {
+  const button = padMode !== 'dpad' && directions.has(key) ? `${padMode}-${key}` : key;
+  void run('pad', { button, shortcut });
+}
+
+for (const mode of padModes) {
+  mode.addEventListener('click', () => selectPadMode(mode));
+}
+for (const button of padButtons) {
+  button.addEventListener('click', () => runPad(button.dataset.pad));
+}
+api.onHotkey((control) => {
+  if (bindings.input !== 'gamepad' || !ready || !gamepad || pending) return;
+  if (control === 'mode') {
+    const index = padModes.findIndex((mode) => mode.dataset.padMode === padMode);
+    selectPadMode(padModes[(index + 1) % padModes.length]);
+  } else if (control === 'quick') {
+    void run('pad', { button: 'down', shortcut: true });
+  } else {
+    runPad(control, true);
+  }
+});
 for (const button of editorButtons) button.addEventListener('click', () => void run('editor', { route: button.dataset.editor }));
 refreshButton.addEventListener('click', () => void run('state'));
 connectButton.addEventListener('click', () => void run('pad-connect'));

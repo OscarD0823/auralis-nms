@@ -32,7 +32,10 @@ async function smoke() {
       probePad: async (root) => root === game,
       focus: async (root) => { focused.push(root); },
       send: async (root, key) => { sent.push({ root, key }); },
-      pressPad: async (root, key) => { padEvents.push({ root, key }); },
+      pressPad: async (root, key, { focus = true } = {}) => {
+        padEvents.push({ root, key, focus });
+        return `Mando de prueba ${key}`;
+      },
       connectPad: async () => {},
       stopPad: () => {},
     },
@@ -153,6 +156,7 @@ async function smoke() {
     await until('!document.querySelector("main").hasAttribute("aria-busy")');
     const panel = BrowserWindow.getAllWindows().find((window) => window.webContents.getURL().endsWith('/live.html'));
     assert.ok(panel?.isAlwaysOnTop());
+    assert.equal(panel.isFocusable(), true);
     const live = (code) => panel.webContents.executeJavaScript(code);
     panel.webContents.on('console-message', (_event, details) => {
       if (details.level === 'error') failures.push(details.message);
@@ -190,12 +194,22 @@ async function smoke() {
       mode.dispatchEvent(new Event('change'));
     }`);
     await until('!document.querySelector("[data-pad=rb]").disabled', live);
+    assert.equal(panel.isFocusable(), false);
     if (panel.getContentSize()[1] >= 609) assert.equal(await live('document.documentElement.scrollHeight <= window.innerHeight'), true);
     await live('document.querySelector("[data-game=inventory]").click()');
     await until('!document.querySelector("[data-pad=rb]").disabled', live);
     await live('document.querySelector("[data-pad=rb]").click()');
     await until('!document.querySelector("[data-pad=rb]").disabled', live);
-    assert.deepEqual(padEvents, [{ root: game, key: 'view' }, { root: game, key: 'rb' }]);
+    await live('document.querySelector("[data-pad-mode=right-stick]").click()');
+    assert.equal(await live('document.querySelector("[data-pad-mode=right-stick]").getAttribute("aria-pressed")'), 'true');
+    await live('document.querySelector("[data-pad=down]").click()');
+    await until('!document.querySelector("[data-pad=rb]").disabled', live);
+    panel.webContents.send('auralis:live-hotkey', 'a');
+    await until('document.querySelector("#game-status").textContent === "Mando de prueba a"', live);
+    assert.deepEqual(padEvents, [
+      { root: game, key: 'view', focus: true }, { root: game, key: 'rb', focus: true },
+      { root: game, key: 'right-stick-down', focus: true }, { root: game, key: 'a', focus: false },
+    ]);
     await live('document.querySelector("[data-editor=modules]").click()');
     await has('UP_JETX');
     assert.deepEqual(failures, []);

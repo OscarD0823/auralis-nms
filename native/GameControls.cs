@@ -77,11 +77,12 @@ internal static class GameControls
         string executable = args[0];
         string key = args[1];
         uint virtualKey = ReadKey(key);
-        if (key != "probe" && key != "focus" && key != "probe-pad" && key != "pad-session" && virtualKey == 0) return 64;
+        if (key != "probe" && key != "focus" && key != "probe-pad" && key != "probe-foreground" && key != "pad-session" && virtualKey == 0) return 64;
         if (!Path.IsPathRooted(executable) || !File.Exists(executable) ||
             !String.Equals(Path.GetFileName(executable), "NMS.exe", StringComparison.OrdinalIgnoreCase) ||
             !String.Equals(Path.GetFileName(Path.GetDirectoryName(executable)), "Binaries", StringComparison.OrdinalIgnoreCase)) return 64;
         if (key == "probe-pad") return XboxControls.Probe();
+        if (key == "probe-foreground") return VerifiedGameInForeground(executable);
         if (key == "pad-session") return XboxControls.Run(() => VerifiedGameInForeground(executable));
         IntPtr target;
         uint targetProcess;

@@ -6,6 +6,11 @@ const { createGameControls, gameBindings, gameKey, PAD_BUTTONS } = require('./ga
 
 const panelFile = path.join(__dirname, '../ui/live.html');
 const accelerator = 'Control+Shift+F10';
+const padKeys = {
+  quick: 'F1', view: 'F2', left: 'F3', up: 'F4', down: 'F5', right: 'F6',
+  a: 'F7', b: 'F8', x: 'F9', rb: 'F11', mode: 'F12',
+};
+const padAccelerator = (key) => `Control+Shift+${key}`;
 const panelHeight = (input) => input === 'gamepad' ? 609 : 520;
 
 async function createLivePanel({ owner, directory, icon, gameRoot, visible = true, controls }) {
@@ -17,6 +22,23 @@ async function createLivePanel({ owner, directory, icon, gameRoot, visible = tru
   let busy = false;
   let disposed = false;
   let registered = false;
+  let padShortcuts = {};
+
+  const isPanelVisible = () => panel && !panel.isDestroyed() && panel.isVisible();
+
+  function updatePadShortcuts() {
+    if (process.platform === 'win32' && isPanelVisible() && bindings.input === 'gamepad') {
+      for (const [control, key] of Object.entries(padKeys)) {
+        if (padShortcuts[control]) continue;
+        if (globalShortcut.register(padAccelerator(key), () => {
+          if (isPanelVisible() && !busy) panel.webContents.send('auralis:live-hotkey', control);
+        })) padShortcuts[control] = key;
+      }
+    } else {
+      for (const key of Object.values(padShortcuts)) globalShortcut.unregister(padAccelerator(key));
+      padShortcuts = {};
+    }
+  }
 
   async function showPanel() {
     if (disposed) return;
@@ -29,27 +51,37 @@ async function createLivePanel({ owner, directory, icon, gameRoot, visible = tru
         title: 'Auralis NMS · En vivo', width, height, x: workArea.x + Math.max(0, workArea.width - width - 24),
         y: workArea.y + Math.min(68, workArea.height - height),
         show: false, frame: false, resizable: false, maximizable: false,
-        skipTaskbar: true, alwaysOnTop: true, backgroundColor: '#1d1a17', icon,
+        skipTaskbar: true, alwaysOnTop: true, focusable: bindings.input !== 'gamepad', backgroundColor: '#1d1a17', icon,
         webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: !app.isPackaged, preload: path.join(__dirname, 'live-preload.cjs') },
       });
       panel.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       panel.webContents.on('will-navigate', (event) => event.preventDefault());
+      panel.on('closed', updatePadShortcuts);
       panel.setAlwaysOnTop(true, 'screen-saver');
       loading = panel.loadFile(panelFile).finally(() => { loading = null; });
       await loading;
     }
     if (disposed || !panel || panel.isDestroyed()) return;
-    if (visible) panel.show();
+    if (visible) {
+      if (bindings.input === 'gamepad') {
+        panel.showInactive();
+        panel.moveTop();
+      } else {
+        panel.show();
+      }
+    }
+    updatePadShortcuts();
     panel.webContents.send('auralis:live-refresh');
   }
 
   function hide() {
     if (panel && !panel.isDestroyed()) panel.hide();
+    updatePadShortcuts();
   }
 
-  async function pressPad(button) {
-    const message = await gameControls.pressPad(await gameRoot(), button);
-    if (visible && panel?.isVisible()) panel.moveTop();
+  async function pressPad(button, options) {
+    const message = await gameControls.pressPad(await gameRoot(), button, options);
+    if (visible && isPanelVisible()) panel.moveTop();
     return { message };
   }
 
@@ -57,18 +89,20 @@ async function createLivePanel({ owner, directory, icon, gameRoot, visible = tru
     state: async () => {
       const root = await gameRoot();
       const game = await gameControls.probe(root);
-      return { bindings, shortcut: registered, game, gamepad: Boolean(root) && await gameControls.probePad(root) };
+      return { bindings, shortcut: registered, game, gamepad: Boolean(root) && await gameControls.probePad(root), padShortcuts };
     },
     bindings: async (input) => {
       const next = gameBindings(input);
       await writeFileAtomically(bindingsFile, JSON.stringify(next));
       if (bindings.input === 'gamepad' && next.input !== 'gamepad') gameControls.stopPad();
       if (panel && next.input !== bindings.input) {
+        panel.setFocusable(next.input !== 'gamepad');
         const { workArea } = screen.getDisplayMatching(panel.getBounds());
         panel.setContentSize(panel.getContentSize()[0], Math.min(panelHeight(next.input), workArea.height));
       }
       bindings = next;
-      return { bindings };
+      updatePadShortcuts();
+      return { bindings, padShortcuts };
     },
     game: async ({ action }) => {
       const key = gameKey(action, bindings);
@@ -78,9 +112,9 @@ async function createLivePanel({ owner, directory, icon, gameRoot, visible = tru
       hide();
       return { message };
     },
-    pad: async ({ button }) => {
+    pad: async ({ button, shortcut }) => {
       if (bindings.input !== 'gamepad' || !PAD_BUTTONS.has(button)) throw new Error('Comando del mando no disponible.');
-      return pressPad(button);
+      return pressPad(button, { focus: shortcut !== true });
     },
     'pad-connect': async () => {
       if (bindings.input !== 'gamepad') throw new Error('Selecciona Mando Xbox virtual.');
@@ -116,7 +150,7 @@ async function createLivePanel({ owner, directory, icon, gameRoot, visible = tru
 
   if (visible) {
     registered = globalShortcut.register(accelerator, () => {
-      if (panel?.isVisible()) return hide();
+      if (isPanelVisible()) return hide();
       showPanel().catch((error) => console.error('No se pudo abrir el panel en vivo.', error));
     });
   }
@@ -126,6 +160,8 @@ async function createLivePanel({ owner, directory, icon, gameRoot, visible = tru
     if (registered) globalShortcut.unregister(accelerator);
     ipcMain.removeHandler('auralis:live-call');
     if (panel && !panel.isDestroyed()) panel.destroy();
+    panel = null;
+    updatePadShortcuts();
   });
   return { showPanel };
 }
