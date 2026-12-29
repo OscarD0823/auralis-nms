@@ -3,9 +3,12 @@ const { test } = require('node:test');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { read, decodeDocument, decodeLz4, openDocument, exportDocument, applyDocument } = require('../app/core/save.cjs');
+const { read, list, decodeDocument, decodeLz4, openDocument, exportDocument, applyDocument } = require('../app/core/save.cjs');
 const { loadCatalog, normaliseCatalog, rewardStatus, unlockRewards } = require('../app/core/catalog.cjs');
 const fleet = require('../app/core/fleet.cjs');
+const { describeInventories, updateCharge, validAdditions } = require('../app/core/inventories.cjs');
+const { describeSettlements, updateSettlement } = require('../app/core/settlements.cjs');
+const { describeBlueprints, unlockBlueprints } = require('../app/core/technology.cjs');
 const mods = require('../app/core/mods.cjs');
 const { demo } = require('../app/core/demo.cjs');
 const { backupFiles, backupFile } = require('../app/core/backups.cjs');
@@ -202,6 +205,69 @@ test('edita una nave fabricada y aplica diseños raros solo a la familia compati
   fleet.updateShip(slot, catalog, { context: 'base', index: exotic.index, preset: 'squid-crimson' });
   exotic = fleet.describeShips(player, catalog)[1];
   assert.equal(exotic.seed, '0xC56D6DA0CF0B4AA4');
+});
+
+test('añade diseños raros a una plaza libre y usa bonificaciones sin tocar las naves originales', () => {
+  const { slot } = demo(catalog);
+  const { player } = slot.contexts[0];
+  const [original] = list(player, 'ShipOwnership');
+  const cargo = read(original, 'Inventory');
+  cargo.Slots.push({ Id: '^CARBON', Amount: 50 });
+  assert.throws(() => fleet.addRareShip(slot, { context: 'base', id: 'the-wraith', donor: 0 }), /compatible/);
+  const index = fleet.addRareShip(slot, { context: 'base', id: 'golden-vector', donor: 0 });
+  const copy = list(player, 'ShipOwnership')[index];
+  assert.equal(index, 3);
+  assert.equal(fleet.describeShips(player, catalog).at(-1).family, 'Golden Vector');
+  assert.equal(cargo.Slots.length, 1);
+  assert.deepEqual(read(read(copy, 'Inventory'), 'Slots'), []);
+  assert.notEqual(copy, original);
+  assert.throws(() => fleet.applyRareDesign(slot, catalog, { context: 'base', id: 'horizon-vector', donor: 0 }), /nave fabricada/);
+  assert.equal(fleet.applyRareDesign(slot, catalog, { context: 'base', id: 'horizon-vector', donor: index }), true);
+  const slots = list(read(copy, 'Inventory_TechOnly'), 'Slots');
+  assert.equal(fleet.updateShip(slot, catalog, { context: 'base', index, grade: 'S', stats: { SHIP_DAMAGE: 72.5 } }), true);
+  const ship = fleet.describeShips(player, catalog).at(-1);
+  assert.equal(ship.family, 'Horizon Vector NX');
+  assert.equal(ship.grade, 'S');
+  assert.equal(ship.stats[0].value, 72.5);
+  assert.equal(list(read(copy, 'Inventory_TechOnly'), 'Slots'), slots);
+  assert.throws(() => fleet.addRareShip(slot, { context: 'base', id: 'golden-vector', donor: 0 }), /plaza libre/);
+});
+
+test('protege las ranuras supercargadas originales y permite retirar las registradas por Auralis', () => {
+  const slot = decodeDocument(Buffer.from(JSON.stringify({ '6f=': {
+    '@Cs': [], PMT: { '=Tb': 3, 'N9>': 1, ':No': [], 'hl?': [{ '>Qh': 0, 'XJ>': 0 }, { '>Qh': 1, 'XJ>': 0 }],
+      MMm: [{ Vn8: { QA1: 'TechBonus' }, '3ZH': { '>Qh': 0, 'XJ>': 0 } }],
+    },
+  } })));
+  const original = { id: 'suit', x: 0, y: 0, charged: false };
+  const extra = { id: 'suit', x: 1, y: 0, charged: true };
+  assert.throws(() => updateCharge(slot, 'base', original), /protegida/);
+  assert.throws(() => updateCharge(slot, 'base', { ...extra, x: 2 }), /bloqueada/);
+  assert.equal(updateCharge(slot, 'base', extra), true);
+  assert.deepEqual(describeInventories(slot, 'base')[0].cells[0].map((cell) => cell.state), ['original', 'added', 'locked']);
+  const saved = decodeDocument(Buffer.from(require('lossless-json').stringify(slot.root)));
+  saved.chargedAdditions = validAdditions(JSON.parse(JSON.stringify(slot.chargedAdditions)));
+  assert.throws(() => updateCharge(saved, 'base', original), /protegida/);
+  assert.equal(updateCharge(saved, 'base', { ...extra, charged: false }), true);
+  const inventory = read(saved.contexts[0].player, 'Inventory_TechOnly');
+  assert.equal(list(inventory, 'SpecialSlots').length, 1);
+  assert.equal(list(inventory, 'ValidSlotIndices').length, 2);
+});
+
+test('mejora estadísticas de asentamientos propios y desbloquea planos de forma idempotente', () => {
+  const { slot } = demo(catalog);
+  const { player } = slot.contexts[0];
+  const [owned] = describeSettlements(slot, 'base');
+  assert.equal(describeSettlements(slot, 'base').length, 1);
+  assert.throws(() => updateSettlement(slot, 'base', { index: 1, values: { population: 50 } }), /administras/);
+  assert.throws(() => updateSettlement(slot, 'base', { index: 0, values: { production: 500000, debt: 1.4 } }), /entero/);
+  assert.equal(describeSettlements(slot, 'base')[0].production, owned.production);
+  assert.equal(updateSettlement(slot, 'base', { index: 0, values: { production: 500000, debt: 0 } }), true);
+  assert.deepEqual(describeSettlements(slot, 'base')[0], { ...owned, production: 500000, debt: 0 });
+  assert.equal(unlockBlueprints(slot, 'base', { id: 'SHIPSCAN_ECON' }), 1);
+  assert.equal(unlockBlueprints(slot, 'base', { id: 'SHIPSCAN_ECON' }), 0);
+  assert.equal(list(player, 'KnownTech').at(-1), '^SHIPSCAN_ECON');
+  assert.ok(describeBlueprints(slot, 'base').find((entry) => entry.id === 'SHIPSCAN_ECON').known);
 });
 
 test('edita los módulos de una corbeta y transfiere únicamente el plano', () => {

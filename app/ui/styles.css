@@ -203,6 +203,21 @@ input::placeholder { color: #9d948a; }
 .file-strip > .icon { color: var(--accent); }
 .format { padding: 3px 6px; border-radius: 4px; background: #302821; color: #e7b58c; font-size: 10px; white-space: nowrap; }
 
+.charge-grid { margin-block: 15px 8px; overflow-x: auto; }
+.charge-grid table { border-spacing: 5px; margin-inline-start: -5px; }
+.charge-grid td { padding: 0; }
+.charge-cell { width: 44px; height: 39px; border-radius: 5px; border: 1px solid var(--border); color: var(--muted); background: #25211e; font-size: 17px; }
+.charge-cell:not(:disabled):hover { color: var(--text); border-color: var(--accent); }
+.charge-cell.original { color: #d6b4f7; border-color: #755d92; background: #352940; opacity: 1; }
+.charge-cell.added { color: #ffd0a1; border-color: #aa7650; background: #432e21; }
+.charge-cell.locked { opacity: .4; }
+.charge-key { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--muted); font-size: 12px; }
+.charge-key .original { color: #d6b4f7; }
+.charge-key .added { color: #ffd0a1; }
+.blueprint-results { margin-top: 12px; }
+.blueprint-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--border-soft); }
+.blueprint-row small { display: block; margin-top: 4px; }
+
 .statusbar { height: 34px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid var(--border-soft); background: #181716; color: var(--dim); padding: 0 15px; font-size: 11px; }
 .statusbar span { white-space: nowrap; }
 .statusbar .dot { color: #8c8076; margin-right: 5px; }

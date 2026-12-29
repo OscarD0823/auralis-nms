@@ -53,6 +53,24 @@ function integer(value) {
   return Number.isSafeInteger(value) ? value : null;
 }
 
+function playerContext(document, id) {
+  const context = document?.contexts?.find((entry) => entry.id === id);
+  if (!context) throw new Error('Abre una partida para editar su hangar.');
+  return context.player;
+}
+
+function applyEdits(document, edits) {
+  for (const [record, field] of edits) {
+    if (!fieldKey(record, field)) throw new Error(`Este formato no permite editar ${field}.`);
+  }
+  let changed = false;
+  for (const [record, field, value] of edits) {
+    if (write(record, field, value)) changed = true;
+  }
+  document.dirty ||= changed;
+  return changed;
+}
+
 function decodeLz4(input, expected) {
   const result = Buffer.alloc(expected);
   let source = 0;
@@ -204,16 +222,18 @@ function serialiseDocument(document) {
   return output;
 }
 
-async function exportDocument(document, target) {
+async function exportDocument(document, target, { beforeWrite } = {}) {
   if (!/\.json$/i.test(target)) throw new Error('Utiliza la extensión .json para la copia.');
   if (await inspect(target)) throw new Error('Ya existe un archivo con ese nombre. Elige otro para la copia.');
-  await publishCopy(target, serialiseDocument(document));
+  const result = serialiseDocument(document);
+  if (beforeWrite) await beforeWrite(checksum(result));
+  await publishCopy(target, result);
   document.pendingApply ||= document.dirty;
   document.dirty = false;
   document.savedAs = path.basename(target);
 }
 
-async function applyDocument(document, backups) {
+async function applyDocument(document, backups, { beforeWrite } = {}) {
   if (!document?.writable || !await canWrite(document.file, document.format)) throw new Error('Usa Guardar copia JSON para este formato.');
   if (!document.dirty && !document.pendingApply) return null;
   const original = await readBounded(document.file);
@@ -229,6 +249,8 @@ async function applyDocument(document, backups) {
       throw new Error('La copia HG no pasó la verificación.');
     }
   }
+  const nextHash = checksum(result);
+  if (beforeWrite) await beforeWrite(nextHash);
   await fs.mkdir(backups, { recursive: true });
   const date = new Date().toISOString().replace(/[:.]/g, '-');
   const backup = path.join(backups, `${date}-${randomUUID().slice(0, 8)}-${document.filename}`);
@@ -237,11 +259,11 @@ async function applyDocument(document, backups) {
     throw new Error('El origen cambió después de crear el respaldo.');
   }
   await writeFileAtomically(document.file, result);
-  document.hash = checksum(result);
+  document.hash = nextHash;
   document.dirty = false;
   document.pendingApply = false;
   document.savedAs = document.filename;
   return path.basename(backup);
 }
 
-module.exports = { CHUNK_MAGIC, decodeLz4, decodeDocument, openDocument, exportDocument, applyDocument, read, write, list, text, integer, isRecord, fieldKey };
+module.exports = { CHUNK_MAGIC, decodeLz4, decodeDocument, openDocument, exportDocument, applyDocument, read, write, list, text, integer, isRecord, fieldKey, playerContext, applyEdits };

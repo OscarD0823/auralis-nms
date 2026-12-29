@@ -13,10 +13,12 @@ Para abrir tus archivos, usa **Buscar perfiles** o **Abrir guardado**. En Steam 
 | Sección | Operaciones |
 | --- | --- |
 | Recompensas | Consultar qué premios están registrados en la cuenta y cuáles se reclamaron en la partida del mismo perfil. Preparar altas por separado, por expedición o en lote. El catálogo inicial contiene 435 drops y 293 entradas de las expediciones 1 a 23. |
-| Naves | Editar nombre, clase y semilla. Usar variantes Calamar y Royal si ya tienes una nave de familia Exótica. Cambiar cabina, alas y demás piezas compatibles cuando la nave tiene datos de fabricación. |
+| Naves | Editar nombre, clase, bonificaciones base y semilla. Añadir diseños raros en una plaza libre o aplicar su aspecto a una nave compatible. Elegir variantes Calamar y Royal en naves Exóticas. Cambiar piezas compatibles de fabricación. |
 | Corbetas | Editar las piezas de una corbeta existente, mover piezas en tres ejes e importar o exportar su plano. Las sustituciones de módulos se eligen dentro de la categoría de la pieza. La importación necesita una corbeta de destino ya construida. |
 | Carguero | Consultar y editar el nombre, la clase y las semillas de apariencia y del sistema de origen. Abrir las mejoras del carguero desde su ficha. |
 | Fragatas | Editar nombre, semilla, rasgos y estadísticas de las fragatas que pertenecen a la flota del carguero. |
+| Asentamientos | Editar población, felicidad, productividad, mantenimiento y deuda de los asentamientos que administras. |
+| Tecnologías | Añadir y retirar supercarga en casillas disponibles y desbloquear planos por categoría o individualmente. |
 | Módulos | Consultar y cambiar la semilla de las mejoras instaladas en el exotraje, las naves, las multiherramientas, el carguero y las exonaves. El editor conserva la posición y la familia del módulo. |
 | Banco de semillas | Guardar semillas instaladas o ingresarlas manualmente. Comparar dos semillas de una familia con estadísticas observadas o una tabla de referencia de Pi. |
 | Mods | Instalar ZIP o carpetas de recursos, activar y desactivar mods, desinstalarlos y recuperarlos. |
@@ -47,6 +49,14 @@ La fila **Guardado** abre los editores de semillas, naves, corbetas y carguero. 
 Al iniciar, Auralis crea un respaldo de los perfiles recientes y del perfil único de Steam si lo detecta. Al abrir un guardado real también crea un respaldo antes de habilitar la edición. En un perfil de PC, el respaldo incluye la cuenta, las partidas y sus metadatos asociados como archivos originales. Puedes encontrar los respaldos en **Configuración → Abrir respaldos**.
 
 Los formularios actualizan primero un borrador. **Guardar copia JSON** conserva la precisión de los identificadores numéricos. **Aplicar al archivo** escribe en los orígenes JSON compatibles y en los HG independientes, tanto de texto como comprimidos con LZ4. Antes de aplicar se verifica que el origen sigue igual y se respalda su contenido. Los perfiles HG con archivos `mf_` asociados se consultan y editan mediante un borrador exportable a JSON.
+
+## Mejorar la flota y los asentamientos
+
+En **Naves → Añadir nave rara**, elige el diseño y una nave base compatible. **Añadir al hangar** ocupa una plaza libre y conserva el equipo tecnológico de la base en la nave nueva, con el cargamento vacío. La lista incluye Golden Vector, Horizon Vector NX, Golden Rasamama S36 y otras naves de expedición. **Aplicar apariencia** cambia el diseño de una nave compatible y conserva su nombre, clase e inventario. Las bonificaciones base se editan en la ficha de la nave. [Expedición inaugural](https://www.nomanssky.com/expeditions-update/) · [Horizon Vector NX](https://www.nomanssky.com/waypoint-update/) · [Expedición 23](https://www.nomanssky.com/2026/09/expedition-twenty-three-our-journey-continues/)
+
+En **Tecnologías**, elige un inventario y pulsa una casilla disponible para supercargarla. Pulsa una casilla añadida para retirar la supercarga. Auralis registra las añadidas por el editor al guardar una revisión y bloquea las ya existentes cuando detecta un guardado nuevo. El catálogo permite añadir planos al guardado para construirlos luego con los materiales del juego. [Ranuras supercargadas](https://www.nomanssky.com/2022/10/waypoint-patch-4-05/)
+
+En **Asentamientos** aparecen las poblaciones vinculadas al registro local del supervisor. Cambia sus valores económicos y de población desde la ficha. El juego toma sus decisiones, obras y mejoras de edificios a partir del estado de cada asentamiento. [Actualización Beacon](https://www.nomanssky.com/beacon-update/)
 
 ## Verificar recompensas en el juego
 

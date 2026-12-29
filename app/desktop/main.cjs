@@ -5,6 +5,9 @@ const { pathToFileURL } = require('node:url');
 const { openDocument, exportDocument, applyDocument, read, list, integer } = require('../core/save.cjs');
 const { loadCatalog, normaliseCatalog, unlockRewards, rewardStatus, plainId, GROUPS } = require('../core/catalog.cjs');
 const fleet = require('../core/fleet.cjs');
+const { describeInventories, updateCharge, validAdditions } = require('../core/inventories.cjs');
+const { describeSettlements, updateSettlement } = require('../core/settlements.cjs');
+const { describeBlueprints, unlockBlueprints } = require('../core/technology.cjs');
 const mods = require('../core/mods.cjs');
 const modules = require('../core/modules.cjs');
 const { backupFile, backupFiles } = require('../core/backups.cjs');
@@ -42,6 +45,7 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
   const hangarFile = path.join(directory, 'hangar.json');
   const photos = path.join(directory, 'hangar-fotos');
   const backupRoot = path.join(directory, 'backups');
+  const chargeHistory = path.join(directory, 'ranuras-supercargadas');
   const stored = await readBounded(gameConfig, 65536).then((bytes) => JSON.parse(bytes.toString())).catch(() => null);
   const recent = await readBounded(recentFile, 65536).then((bytes) => JSON.parse(bytes.toString())).catch(() => null);
   const sources = discoverLocal ? await detectProfiles().catch(() => []) : [];
@@ -114,9 +118,13 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
       },
       rewardLists: Object.fromEntries(Object.entries(GROUPS).map(([kind, key]) => [kind, Array.isArray(read(state.account?.settings, key))])),
       ships: player ? fleet.describeShips(player, state.catalog) : [],
+      rareShips: player ? fleet.describeRareDesigns(player) : null,
       corvettes: player ? fleet.describeCorvettes(player) : [],
       freighter: player ? fleet.describeFreighter(player) : null,
       frigates: player ? fleet.describeFrigates(player) : [],
+      settlements: describeSettlements(state.slot, state.context),
+      inventories: describeInventories(state.slot, state.context),
+      blueprints: describeBlueprints(state.slot, state.context),
       modules: modules.describeModules(state.slot, state.context),
       seeds: state.seeds, seedError: state.seedError, comparison: state.comparison, piFamilies, piVersion,
       mods: state.modView,
@@ -189,7 +197,11 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
     state.backupError = '';
     state.recent = paths;
     document.backup = backup;
-    if (document.kind === 'slot') state.context = hangarContext(document);
+    if (document.kind === 'slot') {
+      state.context = hangarContext(document);
+      document.chargedAdditions = await readBounded(path.join(chargeHistory, `${document.hash}.json`), 512 * 1024)
+        .then((bytes) => validAdditions(JSON.parse(bytes.toString()))).catch(() => ({}));
+    }
     if (document.kind === 'account') state.accountSaved = unlockedFor(document);
     state[document.kind] = document;
     if (document.kind === 'slot') await loadFeatured();
@@ -200,6 +212,15 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
     const selected = kind === 'account' ? state.account : kind === 'slot' ? state.slot : null;
     if (!selected) throw new Error('Abre el archivo que quieres editar.');
     return selected;
+  }
+
+  function saveOptions(document) {
+    return { beforeWrite: async (hash) => {
+      const additions = validAdditions(document.chargedAdditions);
+      if (!Object.values(additions).some((cells) => cells.length)) return;
+      await fs.mkdir(chargeHistory, { recursive: true });
+      await writeFileAtomically(path.join(chargeHistory, `${hash}.json`), JSON.stringify(additions));
+    } };
   }
 
   function gameFolder() {
@@ -276,7 +297,7 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
       const name = path.parse(document.filename).name;
       const output = await chooseOutput(`${name}-auralis.json`, 'Guardar una copia JSON');
       if (!output) return;
-      await exportDocument(document, output);
+      await exportDocument(document, output, saveOptions(document));
       return `Copia creada en ${path.basename(output)}.`;
     },
     'save:apply': async ({ kind }) => {
@@ -284,7 +305,7 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
       await ensureGameClosed();
       if (!document.writable || (!document.dirty && !document.pendingApply)) return;
       if (!await confirm('¿Aplicar cambios al archivo?', `${document.filename}\nSe creará un respaldo antes de escribir.`, 'Aplicar cambios')) return;
-      await applyDocument(document, backupRoot);
+      await applyDocument(document, backupRoot, saveOptions(document));
       if (kind === 'account') state.accountSaved = unlockedFor(document);
       return 'Cambios aplicados y respaldo creado.';
     },
@@ -316,6 +337,22 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
       const changed = fleet.updateShip(state.slot, state.catalog, { ...payload, context: state.context });
       if (changed) await loadFeatured();
       return changed ? 'Nave actualizada en el borrador.' : 'La nave ya tiene esos valores.';
+    },
+    'ship:add-rare': async (payload) => {
+      const index = fleet.addRareShip(state.slot, { ...payload, context: state.context });
+      await loadFeatured();
+      return `Diseño añadido en la plaza ${index + 1} del hangar.`;
+    },
+    'ship:apply-design': async (payload) => {
+      const changed = fleet.applyRareDesign(state.slot, state.catalog, { ...payload, context: state.context });
+      if (changed) await loadFeatured();
+      return changed ? 'Apariencia aplicada a la nave en el borrador.' : 'La nave ya tiene ese diseño.';
+    },
+    'settlement:update': (payload) => updateSettlement(state.slot, state.context, payload) ? 'Asentamiento actualizado en el borrador.' : 'El asentamiento ya tiene esos valores.',
+    'slot:supercharge': (payload) => updateCharge(state.slot, state.context, payload) ? 'Ranura actualizada en el borrador.' : 'La ranura ya tiene ese estado.',
+    'technology:unlock': (payload) => {
+      const count = unlockBlueprints(state.slot, state.context, payload);
+      return count ? `${count} ${count === 1 ? 'plano añadido' : 'planos añadidos'} al borrador.` : 'Los planos seleccionados ya están desbloqueados.';
     },
     'freighter:update': async (payload) => {
       const changed = fleet.updateFreighter(state.slot, { ...payload, context: state.context });

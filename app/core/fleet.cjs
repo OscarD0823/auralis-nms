@@ -1,18 +1,50 @@
 const { parse, stringify, isLosslessNumber } = require('lossless-json');
-const { read, write, list, text, integer, isRecord, fieldKey } = require('./save.cjs');
+const { read, write, list, text, integer, isRecord, fieldKey, playerContext, applyEdits } = require('./save.cjs');
 const { identifier, plainId } = require('./catalog.cjs');
 
 const modelNames = [
   ['BIGGS', 'Corbeta'], ['BIOSHIP_PROC', 'Orgánica'], ['BIOFIGHTER', 'The Wraith'], ['S-CLASS_PROC', 'Exótica'],
   ['VINTAGEINTERCEPTOR', 'Interceptor antiguo'], ['SENTINELSHIP', 'Interceptora'], ['SAILSHIP', 'Solar'], ['VRSPEEDER', 'Utopia Speeder'],
-  ['FIGHTERCLASSICGOLD', 'Golden Vector'], ['SPOOKSHIP', 'Boundary Herald'], ['WRACERSE', 'Starborn Phoenix'], ['WRACER', 'Starborn Runner'],
+  ['FIGHTERCLASSICGOLD', 'Golden Vector'], ['FIGHTERSPECIALSWITCH', 'Horizon Vector NX'], ['SPOOKSHIP', 'Boundary Herald'], ['WRACERSE', 'Starborn Phoenix'], ['WRACER', 'Starborn Runner'],
   ['RASAMAMAGOLD', 'Rasamama S36 dorada'], ['DROPSHIP', 'Transporte'], ['SCIENTIFIC', 'Exploración'], ['SHUTTLE', 'Lanzadera'], ['FIGHTER', 'Caza'],
 ];
 
-function playerContext(document, id) {
-  const context = document?.contexts?.find((entry) => entry.id === id);
-  if (!context) throw new Error('Abre una partida para editar su hangar.');
-  return context.player;
+const fighterModel = (model) => `MODELS/COMMON/SPACECRAFT/FIGHTERS/${model}.SCENE.MBIN`;
+const rareDesigns = [
+  { id: 'golden-vector', name: 'Golden Vector', scene: fighterModel('FIGHTERCLASSICGOLD'), seed: '0x1', frame: 'fighter' },
+  { id: 'horizon-vector', name: 'Horizon Vector NX', detail: 'Roja y azul', scene: fighterModel('FIGHTERSPECIALSWITCH'), seed: '0x1', frame: 'fighter' },
+  { id: 'utopia-speeder', name: 'Utopia Speeder', scene: fighterModel('VRSPEEDER'), seed: '0x1', frame: 'fighter' },
+  { id: 'starborn-runner', name: 'Starborn Runner', scene: fighterModel('WRACER'), seed: '0xD367F6C6A70E4B7D', frame: 'fighter' },
+  { id: 'starborn-phoenix', name: 'Starborn Phoenix', scene: fighterModel('WRACERSE'), seed: '0x6', frame: 'fighter' },
+  { id: 'boundary-herald', name: 'Boundary Herald', scene: fighterModel('SPOOKSHIP'), seed: '0x0', frame: 'fighter' },
+  { id: 'golden-rasamama', name: 'Golden Rasamama S36', scene: fighterModel('RASAMAMAGOLD'), seed: '0x1', frame: 'fighter' },
+  { id: 'vintage-interceptor', name: 'Interceptor antiguo', scene: fighterModel('VINTAGEINTERCEPTOR'), frame: 'sentinel' },
+  { id: 'the-wraith', name: 'The Wraith', scene: 'MODELS/COMMON/SPACECRAFT/S-CLASS/BIOPARTS/BIOFIGHTER.SCENE.MBIN', seed: '0x0', frame: 'living' },
+];
+
+const shipStatLabels = { SHIP_DAMAGE: 'Daño', SHIP_SHIELD: 'Escudo', SHIP_HYPERDRIVE: 'Hiperturbo', SHIP_AGILE: 'Maniobrabilidad' };
+
+function shipInventories(ship) {
+  return ['Inventory', 'Inventory_TechOnly', 'Inventory_Cargo'].map((key) => read(ship, key)).filter(isRecord);
+}
+
+function inventoryClassEdits(inventories, grade) {
+  if (!['C', 'B', 'A', 'S'].includes(grade)) throw new Error('Elige una clase válida.');
+  const classes = inventories.map((inventory) => read(inventory, 'Class')).filter((record) => fieldKey(record, 'InventoryClass'));
+  if (!classes.length) throw new Error('Esta nave no tiene una clase compatible.');
+  return classes.map((record) => [record, 'InventoryClass', grade]);
+}
+
+function baseStats(ship) {
+  const stats = new Map();
+  for (const inventory of shipInventories(ship)) {
+    for (const entry of list(inventory, 'BaseStatValues')) {
+      const id = plainId(read(entry, 'BaseStatID'));
+      const value = decimal(read(entry, 'Value'));
+      if (Object.hasOwn(shipStatLabels, id) && !stats.has(id) && Number.isFinite(value)) stats.set(id, { id, label: shipStatLabels[id], value });
+    }
+  }
+  return [...stats.values()];
 }
 
 function sceneOf(ship) {
@@ -44,6 +76,7 @@ function describeShips(player, catalog) {
       family: modelNames.find(([token]) => scene.includes(token))?.[1] ?? 'Nave',
       grade: text(inventoryClass),
       seed: text(list(resource, 'Seed')[1]),
+      stats: baseStats(ship),
       slots: parts?.slots.map((slot) => ({
         ...slot,
         selected: slot.items.find((item) => item.groups.every((group) => parts.groups.some((existing) => plainId(existing) === group)))?.id ?? '',
@@ -56,6 +89,81 @@ function ownedShip(player, index) {
   const ship = list(player, 'ShipOwnership')[Number.isInteger(index) ? index : -1];
   if (!sceneOf(ship)) throw new Error('La nave seleccionada ya no está disponible.');
   return ship;
+}
+
+function donorFrame(ship) {
+  const scene = sceneOf(ship);
+  if (!list(read(ship, 'Inventory_TechOnly'), 'Slots').length || !Array.isArray(read(read(ship, 'Inventory'), 'Slots'))) return '';
+  if (scene.includes('/BIOPARTS/')) return 'living';
+  if (scene.includes('/SENTINELSHIP/') || scene.includes('/VINTAGEINTERCEPTOR.')) return 'sentinel';
+  return scene.includes('/FIGHTERS/') ? 'fighter' : '';
+}
+
+function freeShipSlot(player) {
+  const corvettes = new Set(list(player, 'PersistentPlayerBases').filter(isCorvetteBase).map((base) => integer(read(base, 'UserData'))));
+  return list(player, 'ShipOwnership').findIndex((ship, index) => {
+    if (corvettes.has(index) || read(read(ship, 'Resource'), 'Filename') !== '' || text(read(ship, 'Name'))) return false;
+    return shipInventories(ship).every((inventory) => list(inventory, 'Slots').length === 0);
+  });
+}
+
+function describeRareDesigns(player) {
+  const ships = list(player, 'ShipOwnership');
+  const frames = ships.map(donorFrame);
+  return {
+    available: freeShipSlot(player) !== -1,
+    designs: rareDesigns.map(({ id, name, detail, frame }) => ({
+      id, name, detail,
+      donors: frames.flatMap((candidate, index) => candidate === frame ? [index] : []),
+    })),
+  };
+}
+
+function rareShipSelection(document, { context, id, donor }) {
+  const player = playerContext(document, context);
+  const design = rareDesigns.find((entry) => entry.id === id);
+  const source = ownedShip(player, donor);
+  if (!design || donorFrame(source) !== design.frame) throw new Error('Elige una nave base con tecnología compatible con el diseño.');
+  return { player, design, source };
+}
+
+function designEdits(resource, design) {
+  const edits = [[resource, 'Filename', design.scene]];
+  if (design.seed) edits.push([resource, 'Seed', [true, ...checkedSeed(resource, 'Seed', design.seed).slice(1)]]);
+  if (fieldKey(resource, 'AltId')) edits.push([resource, 'AltId', '']);
+  return edits;
+}
+
+function applyRareDesign(document, catalog, payload) {
+  const { player, design, source } = rareShipSelection(document, payload);
+  if (customSlots(player, payload.donor, sceneOf(source), catalog)) throw new Error('Añade el diseño en una plaza libre para conservar la configuración de esta nave fabricada.');
+  return applyEdits(document, designEdits(read(source, 'Resource'), design));
+}
+
+function addRareShip(document, payload) {
+  const { context, donor } = payload;
+  const { player, design, source } = rareShipSelection(document, payload);
+  const ships = list(player, 'ShipOwnership');
+  const index = freeShipSlot(player);
+  if (index === -1) throw new Error('El hangar necesita una plaza libre para añadir otra nave.');
+  const empty = ships[index];
+  const next = parse(stringify(source));
+  const resource = read(next, 'Resource');
+  write(next, 'Name', design.name);
+  for (const [record, key, value] of designEdits(resource, design)) write(record, key, value);
+  for (const key of ['Inventory', 'Inventory_Cargo']) {
+    const cargo = read(next, key);
+    if (Array.isArray(read(cargo, 'Slots'))) write(cargo, 'Slots', []);
+  }
+  for (const field of ['Location', 'Position', 'Direction', 'VehicleCargo']) {
+    if (fieldKey(next, field) && fieldKey(empty, field)) write(next, field, read(empty, field));
+  }
+  const nextShips = [...ships];
+  nextShips[index] = next;
+  applyEdits(document, [[player, 'ShipOwnership', nextShips]]);
+  const additions = document.chargedAdditions?.[`${context}/ship-${donor}`];
+  if (additions?.length) document.chargedAdditions[`${context}/ship-${index}`] = [...additions];
+  return index;
 }
 
 function checkedName(value) {
@@ -109,7 +217,7 @@ function updateFreighter(document, { context, name, grade, seed, homeSeed }) {
   return applyEdits(document, edits);
 }
 
-function updateShip(document, catalog, { context, index, name, grade, seed, preset, parts }) {
+function updateShip(document, catalog, { context, index, name, grade, seed, preset, parts, stats }) {
   const player = playerContext(document, context);
   const ship = ownedShip(player, index);
   const scene = sceneOf(ship);
@@ -118,8 +226,19 @@ function updateShip(document, catalog, { context, index, name, grade, seed, pres
   const edits = [];
   if (name != null && name !== read(ship, 'Name')) edits.push([ship, 'Name', checkedName(name)]);
   if (grade != null && grade !== read(inventoryClass, 'InventoryClass')) {
-    if (!['C', 'B', 'A', 'S'].includes(grade)) throw new Error('Clase de nave inválida.');
-    edits.push([inventoryClass, 'InventoryClass', grade]);
+    edits.push(...inventoryClassEdits(shipInventories(ship), grade));
+  }
+  if (stats != null) {
+    const existing = new Map(baseStats(ship).map(({ id, value }) => [id, value]));
+    if (!isRecord(stats)) throw new Error('Indica bonificaciones base válidas.');
+    for (const [id, value] of Object.entries(stats)) {
+      if (!existing.has(id) || typeof value !== 'number' || value < 0 || !Number.isFinite(Math.fround(value))) throw new Error('Introduce una bonificación base válida.');
+      if (existing.get(id) === value) continue;
+      for (const inventory of shipInventories(ship)) {
+        const entry = list(inventory, 'BaseStatValues').find((row) => plainId(read(row, 'BaseStatID')) === id);
+        if (entry) edits.push([entry, 'Value', Math.fround(value)]);
+      }
+    }
   }
   if (preset != null) {
     const selected = catalog.seeds.find((entry) => entry.id === preset && entry.scene === scene);
@@ -151,19 +270,6 @@ function updateShip(document, catalog, { context, index, name, grade, seed, pres
     edits.push([custom.data, 'DescriptorGroups', groups]);
   }
   return applyEdits(document, edits);
-}
-
-function applyEdits(document, edits) {
-  const checked = edits.map(([record, field, value]) => {
-    if (!fieldKey(record, field)) throw new Error(`Este formato no permite editar ${field}.`);
-    return [record, field, value];
-  });
-  let changed = false;
-  for (const [record, field, value] of checked) {
-    if (write(record, field, value)) changed = true;
-  }
-  document.dirty ||= changed;
-  return changed;
 }
 
 function isCorvetteBase(base) {
@@ -280,4 +386,4 @@ function updateFrigate(document, { context, index, name, seed, traits, stats }) 
   return applyEdits(document, edits);
 }
 
-module.exports = { describeShips, describeCorvettes, describeFreighter, describeFrigates, updateShip, updateCorvette, updateFreighter, updateFrigate, blueprint, importBlueprint };
+module.exports = { describeShips, describeRareDesigns, describeCorvettes, describeFreighter, describeFrigates, addRareShip, applyRareDesign, updateShip, updateCorvette, updateFreighter, updateFrigate, blueprint, importBlueprint };

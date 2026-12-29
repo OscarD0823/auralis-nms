@@ -1,7 +1,7 @@
 {
   "name": "auralis-nms",
   "productName": "Auralis NMS",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Hangar, editor de guardados y gestor de mods para No Man’s Sky.",
   "author": "OscarD0823",
   "private": true,
