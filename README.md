@@ -10,17 +10,29 @@ Para abrir tus archivos, usa **Buscar perfiles** o **Abrir guardado**. En Steam 
 
 | Sección | Operaciones |
 | --- | --- |
-| Recompensas | Añadir drops de Twitch y recompensas de expediciones por separado, por expedición o en lote. El catálogo inicial contiene 435 drops y 293 entradas de las expediciones 1 a 23. Las ediciones son sobre el registro local de recompensas del juego. |
+| Recompensas | Consultar qué premios están registrados en la cuenta y cuáles se reclamaron en la partida del mismo perfil. Preparar altas por separado, por expedición o en lote. El catálogo inicial contiene 435 drops y 293 entradas de las expediciones 1 a 23. |
 | Naves | Editar nombre, clase y semilla. Usar variantes Calamar y Royal si ya tienes una nave de familia Exótica. Cambiar cabina, alas y demás piezas compatibles cuando la nave tiene datos de fabricación. |
 | Corbetas | Editar las piezas de una corbeta existente, mover piezas en tres ejes e importar o exportar su plano. Las sustituciones de módulos se eligen dentro de la categoría de la pieza. La importación necesita una corbeta de destino ya construida. |
 | Fragatas | Editar nombre, semilla, rasgos y estadísticas de las fragatas que pertenecen a la flota del carguero. |
+| Módulos | Consultar y cambiar la semilla de las mejoras instaladas en el exotraje, las naves, las multiherramientas, el carguero y las exonaves. El editor conserva la posición y la familia del módulo. |
+| Banco de semillas | Guardar semillas instaladas o ingresarlas manualmente. Comparar dos semillas de una familia con estadísticas observadas o una tabla de referencia de Pi. |
 | Mods | Instalar ZIP o carpetas de recursos, activar y desactivar mods, desinstalarlos y recuperarlos. |
 
-## Guardar los cambios
+## Respaldos y guardado
 
-Los formularios actualizan primero un borrador. **Guardar copia JSON** exporta el documento entero y conserva la precisión de sus identificadores numéricos. **Aplicar al archivo** está disponible para orígenes JSON compatibles y archivos HG de texto independientes. Esa operación comprueba si el origen cambió desde que se abrió y guarda su contenido anterior. Los respaldos están en **Configuración → Abrir respaldos**.
+Al iniciar, Auralis crea un respaldo de los perfiles recientes y del perfil único de Steam si lo detecta. Al abrir un guardado real también crea un respaldo antes de habilitar la edición. En un perfil de PC, el respaldo incluye la cuenta, las partidas y sus metadatos asociados como archivos originales. Puedes encontrar los respaldos en **Configuración → Abrir respaldos**.
 
-Los guardados HG con bloques LZ4 y los archivos HG de texto acompañados de metadatos se trabajan mediante exportación JSON. Las recompensas de expedición se guardan como recompensas desbloqueadas. El progreso de los hitos y la finalización en el terminal de la expedición son operaciones del juego.
+Los formularios actualizan primero un borrador. **Guardar copia JSON** conserva la precisión de los identificadores numéricos. **Aplicar al archivo** escribe en los orígenes JSON compatibles y en los HG independientes, tanto de texto como comprimidos con LZ4. Antes de aplicar se verifica que el origen sigue igual y se respalda su contenido. Los perfiles HG con archivos `mf_` asociados se consultan y editan mediante un borrador exportable a JSON.
+
+## Verificar recompensas en el juego
+
+Abre la cuenta y la partida del mismo perfil en Auralis. **Recompensas** distingue los premios registrados, los reclamados en esa partida y los añadidos al borrador. Dentro del juego, el Compañero de Síntesis de Mercurio de la Anomalía Espacial muestra las recompensas disponibles de Twitch y de expediciones. El estado **En borrador** corresponde a una edición pendiente del editor. [Canje de Twitch Drops en No Man’s Sky](https://cloud.nomanssky.com/twitch)
+
+## Comparar semillas
+
+**Módulos → Guardar en el banco** registra la familia y la semilla de la mejora instalada. En **Banco de semillas** puedes añadir estadísticas medidas en el juego, sus unidades y si prefieres un valor mayor o menor. El comparador verifica que las dos semillas sean de la misma familia y permite comparar las mediciones que tengan la misma unidad y dirección de mejora.
+
+La fuente **Tablas de Pi** descarga y guarda localmente la tabla pública de la familia seleccionada. Esa referencia incluye datos hasta la versión 6.02. La puntuación comparable resume el conjunto de bonificaciones. Puedes usar el desglose cuando te interese una estadística concreta y registrar las mediciones de tu versión del juego. [Tablas de zencq/Pi](https://github.com/zencq/Pi)
 
 ## Administrar mods
 

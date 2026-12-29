@@ -2,10 +2,14 @@ const { app, BrowserWindow, dialog, ipcMain, Menu, shell } = require('electron')
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
-const { openDocument, exportDocument, applyDocument, read, integer } = require('../core/save.cjs');
-const { loadCatalog, normaliseCatalog, unlockRewards, rewardStatus, GROUPS } = require('../core/catalog.cjs');
+const { openDocument, exportDocument, applyDocument, read, list, integer } = require('../core/save.cjs');
+const { loadCatalog, normaliseCatalog, unlockRewards, rewardStatus, plainId, GROUPS } = require('../core/catalog.cjs');
 const fleet = require('../core/fleet.cjs');
 const mods = require('../core/mods.cjs');
+const modules = require('../core/modules.cjs');
+const { backupFile, backupFiles } = require('../core/backups.cjs');
+const { seedEntry, validateSeedBank, compareObserved } = require('../core/seeds.cjs');
+const { comparePi, piFamilies, piVersion } = require('../core/pi.cjs');
 const { readBounded, writeFileAtomically, publishCopy } = require('../core/files.cjs');
 const { demo } = require('../core/demo.cjs');
 const { detectProfiles, profileFiles, detectGame, requireClosedGame } = require('../core/discover.cjs');
@@ -18,18 +22,38 @@ const resources = {
   patches: 'https://www.nomanssky.com/release-log/',
   voyagers: 'https://www.nomanssky.com/voyagers-update/',
   seeds: 'https://www.nmseeds.club/Seeds/Search/ship.html',
+  pi: 'https://github.com/zencq/Pi',
+  twitch: 'https://cloud.nomanssky.com/twitch',
 };
 
-async function createDesktop({ show = true } = {}) {
+function unlockedFor(account) {
+  return Object.fromEntries(Object.keys(GROUPS).map((kind) => [kind, [...rewardStatus(account, kind)]]));
+}
+
+async function createDesktop({ show = true, discoverLocal = true, ensureGameClosed = requireClosedGame } = {}) {
   await app.whenReady();
   const directory = app.getPath('userData');
   const gameConfig = path.join(directory, 'installation.json');
   const catalogFile = path.join(directory, 'catalog.json');
+  const recentFile = path.join(directory, 'recent-saves.json');
+  const seedFile = path.join(directory, 'semillas.json');
+  const backupRoot = path.join(directory, 'backups');
   const stored = await readBounded(gameConfig, 65536).then((bytes) => JSON.parse(bytes.toString())).catch(() => null);
+  const recent = await readBounded(recentFile, 65536).then((bytes) => JSON.parse(bytes.toString())).catch(() => null);
+  const sources = discoverLocal ? await detectProfiles().catch(() => []) : [];
+  const game = typeof stored?.game === 'string' ? stored.game : discoverLocal ? await detectGame() : null;
+  const active = new Set(sources.map((file) => path.dirname(file.file)));
+  const startupFiles = [recent?.account, recent?.slot].filter((file) => typeof file === 'string');
+  if (active.size === 1) startupFiles.push(sources[0].file);
+  const startup = await backupFiles(startupFiles, backupRoot);
+  const seedBank = await readBounded(seedFile, 8 * 1024 * 1024).then((bytes) => ({ entries: validateSeedBank(JSON.parse(bytes.toString())) }))
+    .catch((error) => error.code === 'ENOENT' ? { entries: [] } : { entries: [], error: 'No se pudo leer el banco de semillas local.' });
   const state = {
-    account: null, slot: null, context: 'base', found: [],
+    account: null, slot: null, context: 'base', found: sources, accountSaved: unlockedFor(null),
+    recent: { account: recent?.account, slot: recent?.slot }, backup: startup.completed.at(-1) ?? null, backupError: startup.errors[0] ?? '',
+    seeds: seedBank.entries, seedError: seedBank.error, comparison: null,
     catalog: await loadCatalog(catalogFile, builtin).catch(() => builtin),
-    modView: typeof stored?.game === 'string' ? await mods.listMods(stored.game).catch(() => null) : null,
+    modView: game ? await mods.listMods(game).catch(() => null) : null,
   };
   let busy = false;
 
@@ -53,22 +77,31 @@ async function createDesktop({ show = true } = {}) {
     if (!document) return null;
     return {
       filename: document.filename, format: document.format, dirty: document.dirty, demo: Boolean(document.demo),
-      writable: Boolean(document.writable), pendingApply: Boolean(document.pendingApply), savedAs: document.savedAs || '', version: integer(read(document.root, 'Version')),
+      writable: Boolean(document.writable), paired: Boolean(document.paired), pendingApply: Boolean(document.pendingApply), savedAs: document.savedAs || '', version: integer(read(document.root, 'Version')),
     };
   }
 
   function snapshot() {
     const player = state.slot?.contexts.find((entry) => entry.id === state.context)?.player;
+    const sameProfile = state.account?.file && state.slot?.file && path.dirname(state.account.file) === path.dirname(state.slot.file);
+    const rewardPlayer = sameProfile || (state.account?.demo && state.slot?.demo) ? player : null;
     return {
       appVersion: version, catalog: state.catalog,
       account: summary(state.account), slot: summary(state.slot),
+      backup: state.backup, backupError: state.backupError,
       context: state.context,
       contexts: state.slot?.contexts.map(({ id, label }) => ({ id, label })) ?? [],
-      unlocked: Object.fromEntries(Object.keys(GROUPS).map((kind) => [kind, [...rewardStatus(state.account, kind)]])),
+      unlocked: unlockedFor(state.account), savedRewards: state.accountSaved,
+      redeemed: {
+        twitch: list(rewardPlayer, 'RedeemedTwitchRewards').map(plainId).filter(Boolean),
+        expedition: list(rewardPlayer, 'RedeemedSeasonRewards').map(plainId).filter(Boolean),
+      },
       rewardLists: Object.fromEntries(Object.entries(GROUPS).map(([kind, key]) => [kind, Array.isArray(read(state.account?.settings, key))])),
       ships: player ? fleet.describeShips(player, state.catalog) : [],
       corvettes: player ? fleet.describeCorvettes(player) : [],
       frigates: player ? fleet.describeFrigates(player) : [],
+      modules: modules.describeModules(state.slot, state.context),
+      seeds: state.seeds, seedError: state.seedError, comparison: state.comparison, piFamilies, piVersion,
       mods: state.modView,
       found: state.found.map(({ name, profile, label, modified }, id) => ({ id, name, profile, label, modified })),
     };
@@ -105,9 +138,17 @@ async function createDesktop({ show = true } = {}) {
     if (purpose && document.kind !== purpose) throw new Error(purpose === 'account' ? 'Elige el archivo de cuenta, normalmente accountdata.hg.' : 'Elige un archivo de partida.');
     const existing = state[document.kind];
     if (existing?.dirty && !await confirm('¿Abrir otro archivo?', `${existing.filename} tiene cambios pendientes.`, 'Descartar borrador')) return;
+    const backup = await backupFile(document.file, backupRoot, { expectedHash: document.hash });
+    const paths = { ...state.recent, [document.kind]: document.file };
+    await writeFileAtomically(recentFile, JSON.stringify(paths));
+    state.backup = backup;
+    state.backupError = '';
+    state.recent = paths;
+    document.backup = backup;
     if (document.kind === 'slot') state.context = document.contexts[0].id;
+    if (document.kind === 'account') state.accountSaved = unlockedFor(document);
     state[document.kind] = document;
-    return `Se abrió ${document.filename}.`;
+    return `Se abrió ${document.filename} con un respaldo de ${backup.count} ${backup.count === 1 ? 'archivo' : 'archivos'}.`;
   }
 
   function documentFor(kind) {
@@ -129,6 +170,13 @@ async function createDesktop({ show = true } = {}) {
     return 'Instalación conectada.';
   }
 
+  async function saveSeeds(entries) {
+    if (state.seedError) throw new Error(state.seedError);
+    await writeFileAtomically(seedFile, `${JSON.stringify({ schema: 1, entries }, null, 2)}\n`);
+    state.seeds = entries;
+    state.comparison = null;
+  }
+
   const commands = {
     state: () => {},
     'discover:local': async () => {
@@ -146,6 +194,7 @@ async function createDesktop({ show = true } = {}) {
     'open:demo': async () => {
       if ((state.account?.dirty || state.slot?.dirty) && !await confirm('¿Abrir la demostración?', 'Hay borradores pendientes en el espacio de trabajo.', 'Descartar borradores')) return;
       Object.assign(state, demo(builtin), { context: 'base' });
+      state.accountSaved = unlockedFor(state.account);
       return 'Demostración cargada.';
     },
     'context:select': ({ id }) => {
@@ -162,23 +211,72 @@ async function createDesktop({ show = true } = {}) {
     },
     'save:apply': async ({ kind }) => {
       const document = documentFor(kind);
-      await requireClosedGame();
+      await ensureGameClosed();
       if (!document.writable || (!document.dirty && !document.pendingApply)) return;
       if (!await confirm('¿Aplicar cambios al archivo?', `${document.filename}\nSe creará un respaldo antes de escribir.`, 'Aplicar cambios')) return;
-      await applyDocument(document, path.join(directory, 'backups'));
+      await applyDocument(document, backupRoot);
+      if (kind === 'account') state.accountSaved = unlockedFor(document);
       return 'Cambios aplicados y respaldo creado.';
     },
+    'save:backup-now': async () => {
+      const opened = [state.account, state.slot].filter((document) => document?.file);
+      const files = opened.length ? opened.map((document) => document.file) : state.found.length ? [state.found[0].file] : [];
+      if (!files.length) throw new Error('Abre un archivo real para preparar su respaldo.');
+      const result = await backupFiles(files, backupRoot, 'manual');
+      if (!result.completed.length || result.errors.length) throw new Error(result.errors[0] ?? 'No se pudo crear el respaldo.');
+      state.backup = result.completed.at(-1);
+      state.backupError = '';
+      return 'Respaldo actualizado.';
+    },
     'save:backups': async () => {
-      const backups = path.join(directory, 'backups');
-      await fs.mkdir(backups, { recursive: true });
-      const error = await shell.openPath(backups);
+      await fs.mkdir(backupRoot, { recursive: true });
+      const error = await shell.openPath(backupRoot);
       if (error) throw new Error(error);
+    },
+    'game:launch': async () => {
+      if (!await detectGame()) throw new Error('No se encontró la instalación de Steam.');
+      await shell.openExternal('steam://rungameid/275850');
+      return 'Steam recibió la solicitud de inicio.';
     },
     'reward:unlock': (payload) => {
       const count = unlockRewards(state.account, state.catalog, payload);
       return count ? `${count} ${count === 1 ? 'recompensa añadida' : 'recompensas añadidas'} al borrador de cuenta.` : 'Esas recompensas ya están desbloqueadas.';
     },
     'ship:update': (payload) => fleet.updateShip(state.slot, state.catalog, { ...payload, context: state.context }) ? 'Nave actualizada en el borrador.' : 'La nave ya tiene esos valores.',
+    'module:update': (payload) => modules.updateModule(state.slot, state.context, payload) ? 'Semilla actualizada en el borrador.' : 'El módulo ya tiene esa semilla.',
+    'seed:from-module': async ({ key, id }) => {
+      const module = modules.findModule(state.slot, state.context, key, id);
+      const entry = seedEntry({ family: module.family, seed: module.seed, label: module.label });
+      if (state.seeds.some((saved) => saved.key === entry.key)) return 'Ya tienes esta combinación de módulo y semilla en el banco.';
+      await saveSeeds([...state.seeds, entry]);
+      return 'Semilla guardada en el banco.';
+    },
+    'seed:save': async (input) => {
+      const entry = seedEntry(input);
+      const exists = state.seeds.some((saved) => saved.key === entry.key);
+      if (exists && input.editKey !== entry.key) throw new Error('Esta semilla ya está en el banco. Selecciónala para actualizar sus datos.');
+      if (input.editKey && (!exists || input.editKey !== entry.key)) throw new Error('La semilla seleccionada cambió. Vuelve a seleccionarla.');
+      await saveSeeds([...state.seeds.filter((saved) => saved.key !== entry.key), entry]);
+      return 'Semilla guardada.';
+    },
+    'seed:remove': async ({ key }) => {
+      const entry = state.seeds.find((saved) => saved.key === key);
+      if (!entry || !await confirm('¿Quitar esta semilla del banco?', entry.key, 'Quitar semilla')) return;
+      await saveSeeds(state.seeds.filter((saved) => saved.key !== key));
+      return 'Semilla retirada del banco.';
+    },
+    'seed:compare': async ({ family, left, right, source }) => {
+      const type = modules.moduleFamily(family);
+      const a = modules.seedNumber(left);
+      const b = modules.seedNumber(right);
+      if (source === 'observed') {
+        const result = compareObserved(state.seeds.find((item) => item.key === `${type}#${a}`), state.seeds.find((item) => item.key === `${type}#${b}`));
+        if (!result) throw new Error('Registra estadísticas para las dos semillas de esta familia.');
+        state.comparison = { ...result, family: type, left: a, right: b, source: 'Observaciones propias' };
+      } else {
+        state.comparison = await comparePi(path.join(directory, 'tablas-semillas'), type, a, b);
+      }
+    },
     'frigate:update': (payload) => fleet.updateFrigate(state.slot, { ...payload, context: state.context }) ? 'Fragata actualizada en el borrador.' : 'La fragata ya tiene esos valores.',
     'corvette:update': (payload) => fleet.updateCorvette(state.slot, state.catalog, { ...payload, context: state.context }) ? 'Pieza actualizada en el borrador.' : 'La pieza ya tiene esos valores.',
     'corvette:export': async (payload) => {
@@ -206,7 +304,7 @@ async function createDesktop({ show = true } = {}) {
       const root = gameFolder();
       const source = method === 'folder' ? await chooseFolder('Seleccionar carpeta del mod') : await chooseFile('Mod ZIP de No Man’s Sky', ['zip']);
       if (!source) return;
-      await requireClosedGame();
+      await ensureGameClosed();
       const name = await mods.installMod(root, source);
       state.modView = await mods.listMods(root);
       return `${name} se instaló.`;
@@ -216,14 +314,14 @@ async function createDesktop({ show = true } = {}) {
       const row = state.modView.mods.find((entry) => entry.key === payload.key && entry.state === payload.state);
       if (!row) throw new Error('El mod ya no está disponible. Actualiza la lista.');
       if (payload.action === 'uninstall' && !await confirm('¿Desinstalar este mod?', `${row.name} se podrá recuperar desde Desinstalados.`, 'Desinstalar')) return;
-      await requireClosedGame();
+      await ensureGameClosed();
       await mods.moveMod(root, payload);
       state.modView = await mods.listMods(root);
       return 'Biblioteca de mods actualizada.';
     },
     'mods:enable-all': async () => {
       const root = gameFolder();
-      await requireClosedGame();
+      await ensureGameClosed();
       const changed = await mods.enableGameMods(root);
       state.modView = await mods.listMods(root);
       return changed ? 'La carga de mods está habilitada en el juego.' : 'La carga de mods ya está habilitada.';

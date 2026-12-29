@@ -2,6 +2,7 @@ const { decodeDocument } = require('./save.cjs');
 
 function demo(catalog) {
   const model = catalog.fabrication[0];
+  const tech = (Id, X, Y) => ({ Id, Type: { InventoryType: 'Technology' }, Index: { X, Y }, FullyInstalled: true });
   const ship = (Name, Filename, Seed, InventoryClass) => ({ Name, Resource: { Filename, Seed: [true, Seed] }, Inventory: { Class: { InventoryClass } } });
   const corvettePart = (ObjectID, Position) => ({ ObjectID: `^${ObjectID}`, Position: [...Position, 1], At: [0, 0, 1], Up: [0, 1, 0] });
   const player = {
@@ -20,6 +21,8 @@ function demo(catalog) {
       { CustomName: 'Vela del Norte', FrigateClass: { FrigateClass: 'Exploration' }, Race: { AlienRace: 'Explorers' }, ResourceSeed: [true, '0x183A'], TraitIDs: ['^', '^', '^', '^', '^'], Stats: [3, 15, 5, 7], TotalNumberOfExpeditions: 7 },
     ],
   };
+  player.Inventory_TechOnly = { Slots: [tech('^UP_JETX#318', 0, 0), tech('^UP_JETX#1470', 1, 0)] };
+  player.ShipOwnership[0].Inventory_TechOnly = { Slots: [tech('^UP_HYPX#1', 0, 0), tech('^UP_HYPX#2', 0, 1)] };
   const account = { Version: 500, UserSettingsData: { UnlockedSeasonRewards: [], UnlockedTwitchRewards: ['^TWITCH_001'] } };
   const slot = { Version: 4735, Platform: 'Win|Final', BaseContext: { PlayerStateData: player } };
   return {

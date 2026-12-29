@@ -9,10 +9,12 @@ const notice = document.querySelector('#notice');
 const ui = {
   route: 'home', reward: 'twitch', expedition: '', rewardSearch: '', page: 0,
   ship: null, corvette: null, part: null, partSearch: '', frigate: null, modState: 'installed',
+  moduleGroup: '', module: '', seedEntry: '', seedFamily: '', compare: { family: '', left: '', right: '', source: 'pi' },
 };
 const routes = {
   home: ['Hangar', 'home'], rewards: ['Recompensas', 'gift'], ships: ['Naves', 'ship'],
   corvettes: ['Corbetas', 'blocks'], frigates: ['Fragatas', 'fleet'], mods: ['Mods', 'package'], settings: ['Configuración', 'settings'],
+  modules: ['Módulos', 'chip'], seeds: ['Banco de semillas', 'seed'],
 };
 const icons = {
   home: '<path d="m3 10 9-7 9 7v10H3z"/><path d="M8 20v-7h8v7"/>',
@@ -36,6 +38,8 @@ const icons = {
   refresh: '<path d="M20 8a8 8 0 1 0 0 8m0-12v4h-4"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
+  chip: '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM8 2v3m4-3v3m4-3v3M8 19v3m4-3v3m4-3v3M2 8h3m-3 4h3m-3 4h3m14-8h3m-3 4h3m-3 4h3"/>',
+  seed: '<path d="M6 17c-3-3-2-7 1-9 3-3 7-3 12-3 0 5 0 9-3 12-3 3-7 3-10 0Zm0 0-3 3M7 16l7-7"/>',
 };
 let state;
 let pending = false;
@@ -130,14 +134,14 @@ function overview() {
   const cards = [
     ['rewards', `${fmtNumber(twitch)} drops · ${fmtNumber(expeditions)} expediciones`],
     ['ships', state.slot ? `${state.ships.length} en la partida` : 'Semillas y piezas de fabricación'],
-    ['corvettes', state.slot ? `${state.corvettes.length} diseños guardados` : 'Módulos y planos'],
+    ['modules', state.slot ? `${state.modules.length} mejoras procedimentales` : 'Semillas de tecnologías instaladas'],
     ['mods', state.mods ? `${installedCount()} instalados` : 'Instalar y desinstalar'],
   ];
   const files = [state.slot, state.account].filter(Boolean);
   return `<div class="hero"><div class="hero-content"><div class="eyebrow">No Man’s Sky</div><h1>Hangar</h1><p>Tu partida, tu flota y tus mods en un mismo espacio.</p><div class="actions">${button('Abrir guardado', { action: 'open:file', glyph: 'folder', css: 'primary' })}${button(demoLoaded ? 'Ver la flota de ejemplo' : 'Ver demostración', demoLoaded ? { nav: 'ships', css: 'quiet' } : { action: 'open:demo', css: 'quiet' })}</div></div></div>
     <div class="section-head"><h2>Espacio de trabajo</h2>${button('Ver fragatas', { nav: 'frigates', glyph: 'arrow', css: 'text small' })}</div>
     <div class="tiles">${cards.map(([id, caption]) => `<button type="button" class="tile" data-nav="${id}">${icon(routes[id][1])}<span class="tile-arrow">${icon('corner')}</span><strong>${routes[id][0]}</strong><small>${esc(caption)}</small></button>`).join('')}</div>
-    <div class="section-head"><h2>Archivos</h2></div><div class="panel file-panel"><div class="file-panel-stack">${files.length ? files.map((file) => `<strong title="${esc(file.filename)}">${esc(file.filename)} ${file.dirty ? '<span class="flag pending">· Borrador</span>' : ''}</strong>`).join('') : '<strong>Elige un perfil o abre una copia local</strong><span class="muted">Partidas de PC y cuentas en formato HG o JSON</span>'}</div><div class="actions">${button('Buscar perfiles', { action: 'discover:local', glyph: 'search', css: 'small' })}${button('Elegir carpeta', { action: 'discover:folder', glyph: 'folder', css: 'small quiet' })}${button('Abrir cuenta', { action: 'open:file', data: { purpose: 'account' }, css: 'small quiet' })}</div></div>
+    <div class="section-head"><h2>Archivos</h2>${state.backup ? `<span class="flag ok">${icon('check')}Respaldo de ${state.backup.count} ${state.backup.count === 1 ? 'archivo' : 'archivos'} · ${esc(fmtDate(Date.parse(state.backup.created)))}</span>` : ''}</div>${state.backupError ? `<div class="inline-note">${icon('info')}<span>${esc(state.backupError)}</span></div>` : ''}<div class="panel file-panel"><div class="file-panel-stack">${files.length ? files.map((file) => `<strong title="${esc(file.filename)}">${esc(file.filename)} ${file.dirty ? '<span class="flag pending">· Borrador</span>' : ''}</strong>`).join('') : '<strong>Elige un perfil o abre una copia local</strong><span class="muted">Partidas de PC y cuentas en formato HG o JSON</span>'}</div><div class="actions">${button('Buscar perfiles', { action: 'discover:local', glyph: 'search', css: 'small' })}${button('Elegir carpeta', { action: 'discover:folder', glyph: 'folder', css: 'small quiet' })}${button('Abrir cuenta', { action: 'open:file', data: { purpose: 'account' }, css: 'small quiet' })}</div></div>
     ${state.found.length ? `<div class="panel found-panel"><ul class="data-list">${state.found.map((file) => `<li class="data-row"><div><strong>${esc(file.name)}</strong><small>${esc(file.profile)} · ${esc(file.label)}</small></div><span class="state-dim">${esc(fmtDate(file.modified))}</span>${button('Abrir', { action: 'open:found', data: { id: file.id }, css: 'small' })}</li>`).join('')}</ul></div>` : ''}`;
 }
 
@@ -149,8 +153,10 @@ function rewards() {
   const expeditions = [...new Set(state.catalog.rewards.filter((entry) => entry.expedition).map((entry) => entry.expedition))];
   const selection = kind === 'expedition' && ui.expedition ? Number(ui.expedition) : undefined;
   const open = button('Abrir cuenta', { action: 'open:file', data: { purpose: 'account' }, glyph: 'folder', css: state.account ? '' : 'primary' });
-  return `${pageHeading('Recompensas', 'Twitch Drops y recompensas de expediciones reclamables en el juego.', open)}
-    ${fileStrip('account') || `<div class="inline-note">${icon('info')}<span>Abre <span class="mono">accountdata.hg</span> o un JSON de cuenta para añadir recompensas a un borrador.</span></div>`}
+  const native = state.mods ? button('Abrir No Man’s Sky', { action: 'game:launch', glyph: 'corner', css: 'quiet' }) : '';
+  const source = state.account?.paired ? `<div class="inline-note">${icon('info')}<span>La cuenta tiene metadatos asociados. Las ediciones se guardan en una copia JSON. Los premios registrados se pueden consultar en la Anomalía.</span></div>` : '';
+  return `${pageHeading('Recompensas', 'Consulta los premios registrados en la cuenta y los que ya se reclamaron en la partida.', open + native)}
+    ${fileStrip('account') || `<div class="inline-note">${icon('info')}<span>Abre <span class="mono">accountdata.hg</span> o un JSON de cuenta para consultar y editar sus recompensas.</span></div>`}${source}
     <div class="panel"><div class="bar"><div class="tabs" aria-label="Tipo de recompensas">${tab('Twitch Drops', 'reward', 'twitch', kind)}${tab('Expediciones', 'reward', 'expedition', kind)}</div><div class="actions"><span class="state-dim">${state.account ? `${fmtNumber(count)} de ${fmtNumber(total.size)} desbloqueadas` : `${fmtNumber(total.size)} en el catálogo`}</span>${button(selection ? `Desbloquear expedición ${selection}` : 'Desbloquear todas', { action: 'reward:unlock', data: { kind, expedition: selection }, glyph: 'check', css: 'primary small', disabled: !state.rewardLists[kind] })}</div></div>
     <div class="bar"><div class="actions">${search('reward-search', 'Buscar recompensas', ui.rewardSearch)}${kind === 'expedition' ? `<select class="field compact" id="reward-expedition" aria-label="Expedición">${option('', 'Todas las expediciones', ui.expedition)}${expeditions.map((id) => option(id, `Expedición ${id}`, ui.expedition)).join('')}</select>` : ''}</div><span class="state-dim">Catálogo ${esc(state.catalog.game)}</span></div>
     <div id="reward-results">${rewardResults()}</div></div>`;
@@ -163,6 +169,8 @@ function tab(label, group, id, selected) {
 function rewardResults() {
   const kind = ui.reward;
   const taken = new Set(state.unlocked[kind]);
+  const saved = new Set(state.savedRewards[kind]);
+  const redeemed = new Set(state.redeemed[kind]);
   const query = ui.rewardSearch.trim().toLowerCase();
   const matches = state.catalog.rewards.filter((entry) => entry.kind === kind && (kind !== 'expedition' || !ui.expedition || entry.expedition === Number(ui.expedition)) && `${entry.name} ${entry.id}`.toLowerCase().includes(query));
   const size = 25;
@@ -170,9 +178,12 @@ function rewardResults() {
   ui.page = Math.min(ui.page, pages - 1);
   const items = matches.slice(ui.page * size, (ui.page + 1) * size);
   return `<ul class="data-list">${items.length ? items.map((entry) => {
-    const earned = taken.has(plain(entry.id));
+    const canonical = plain(entry.id);
+    const earned = taken.has(canonical);
+    const claimed = redeemed.has(canonical);
+    const flag = claimed ? 'Reclamada' : saved.has(canonical) ? 'Desbloqueada' : earned ? 'En borrador' : state.account ? 'Pendiente' : '';
     const phase = entry.expedition ? `Expedición ${entry.expedition}${entry.stage > 0 ? ` · Fase ${entry.stage}` : ''} · ` : '';
-    return `<li class="data-row"><div><strong title="${esc(entry.name)}">${esc(entry.name)}</strong><small>${esc(phase)}<span class="mono">${esc(plain(entry.id))}</span></small></div><span class="flag ${earned ? 'ok' : ''}">${earned ? icon('check') + 'Desbloqueada' : state.account ? 'Pendiente' : ''}</span>${button('Desbloquear', { action: 'reward:unlock', data: { kind, id: entry.id }, css: 'small quiet', disabled: earned || !state.rewardLists[kind] })}</li>`;
+    return `<li class="data-row"><div><strong title="${esc(entry.name)}">${esc(entry.name)}</strong><small>${esc(phase)}<span class="mono">${esc(canonical)}</span></small></div><span class="flag ${claimed || saved.has(canonical) ? 'ok' : earned ? 'pending' : ''}">${flag}</span>${button('Desbloquear', { action: 'reward:unlock', data: { kind, id: entry.id }, css: 'small quiet', disabled: earned || !state.rewardLists[kind] })}</li>`;
   }).join('') : '<li class="placeholder-row">No hay recompensas que coincidan.</li>'}</ul>
   <div class="bar footer-bar"><span class="state-dim">${fmtNumber(matches.length)} resultados · Página ${ui.page + 1} de ${pages}</span><div class="actions">${button('Anterior', { local: 'reward-page', data: { delta: -1 }, css: 'small quiet', disabled: ui.page === 0 })}${button('Siguiente', { local: 'reward-page', data: { delta: 1 }, css: 'small quiet', disabled: ui.page + 1 >= pages })}</div></div>`;
 }
@@ -239,6 +250,52 @@ function frigates() {
   return `${title}${fileStrip('slot')}<div class="split"><div class="panel"><div class="panel-header"><h2>Flota</h2><span class="dim">${state.frigates.length}</span></div><div class="item-picker">${items}</div></div><form class="panel panel-pad" id="frigate-form"><div class="editor-title"><h2>${esc(frigate.name || `Fragata ${frigate.index + 1}`)}</h2><p class="muted tiny">${esc([label[frigate.kind] ?? frigate.kind, frigate.race, frigate.expeditions == null ? '' : `${frigate.expeditions} expediciones de flota`].filter(Boolean).join(' · '))}</p></div><div class="form-grid">${field('Nombre', 'name', frigate.name, { extra: 'maxlength="60"' })}${frigate.seed ? field('Semilla de aspecto', 'seed', frigate.seed, { extra: 'required pattern="0[xX][0-9A-Fa-f]{1,16}"' }) : ''}</div>${traits ? `<div class="form-section"><h3>Rasgos guardados</h3><div class="form-grid three">${traits}</div></div>` : ''}${stats ? `<div class="form-section"><h3>Estadísticas base</h3><div class="form-grid three">${stats}</div></div>` : ''}<div class="actions form-submit"><button class="button primary" type="submit">${icon('check')}Actualizar borrador</button></div></form></div>`;
 }
 
+function techModules() {
+  const title = pageHeading('Módulos', 'Cambia la semilla de una mejora instalada o guárdala para compararla después.', openSlot());
+  if (!state.modules.length) return title + fileStrip('slot') + empty('chip', state.slot ? 'Esta partida no tiene módulos procedimentales instalados' : 'Abre una partida para ver sus módulos', 'Las semillas se leen de las ranuras de tecnología de cada equipo.', openSlot());
+  const groups = new Map(state.modules.map((item) => [item.group, item.label]));
+  if (ui.moduleGroup && !groups.has(ui.moduleGroup)) ui.moduleGroup = '';
+  const items = state.modules.filter((item) => !ui.moduleGroup || item.group === ui.moduleGroup);
+  const module = items.find((item) => item.key === ui.module) ?? items[0];
+  ui.module = module.key;
+  const saved = state.seeds.filter((item) => item.family === module.family);
+  const slot = module.x === null || module.y === null ? '' : ` · Ranura ${module.x + 1}, ${module.y + 1}`;
+  const picker = items.map((item) => pick(item.family, `${item.label} · #${item.seed}`, item.key === module.key, 'module', item.key)).join('');
+  const status = state.slot?.paired ? `<div class="inline-note">${icon('info')}<span>Esta partida tiene metadatos asociados. Las semillas editadas aquí se guardan en una copia JSON.</span></div>` : '';
+  return `${title}${fileStrip('slot')}${status}<div class="split"><section class="panel"><div class="panel-header"><h2>Tecnología</h2><span class="dim">${items.length}</span></div><div class="bar"><select class="field" id="module-group" aria-label="Equipo">${option('', 'Todos los equipos', ui.moduleGroup)}${[...groups].map(([id, name]) => option(id, name, ui.moduleGroup)).join('')}</select></div><div class="item-picker">${picker}</div></section>
+    <div class="panel panel-pad"><div class="editor-title"><h2>${esc(module.family)}</h2><p class="muted tiny">${esc(module.label + slot)}</p></div><form id="module-form"><div class="form-grid">${field('Semilla del módulo', 'seed', module.seed, { type: 'number', extra: 'min="0" max="99999" step="1" required' })}${saved.length ? `<label>Usar una semilla del banco<select id="module-saved-seed" class="field">${option('', 'Elige una semilla', '')}${saved.map((entry) => option(entry.seed, `#${entry.seed}${entry.label ? ` · ${entry.label}` : ''}`, '')).join('')}</select></label>` : ''}</div><div class="form-submit"><button class="button primary" type="submit">${icon('check')}Actualizar semilla</button></div></form><div class="form-section actions">${button('Guardar en el banco', { action: 'seed:from-module', data: { key: module.key, id: module.id }, glyph: 'save', css: 'quiet' })}${button('Comparar semilla', { local: 'module-compare', data: { family: module.family, seed: module.seed }, glyph: 'corner', css: 'quiet' })}</div></div></div>`;
+}
+
+function statInputs(stat = {}) {
+  return `<div class="seed-metric">${field('Estadística', 'metric', stat.label, { extra: 'maxlength="60" placeholder="Alcance de salto"' })}${field('Valor', 'metric-value', stat.value, { type: 'number', extra: 'step="any"' })}${field('Unidad', 'metric-unit', stat.unit, { extra: 'maxlength="16" placeholder="al"' })}<label class="form-label">Preferencia<select class="field" name="metric-goal">${option('higher', 'Mayor', stat.goal ?? 'higher')}${option('lower', 'Menor', stat.goal)}</select></label></div>`;
+}
+
+function compareResults(result) {
+  if (!result || (result.source === 'Observaciones propias') !== (ui.compare.source === 'observed') || result.family !== ui.compare.family.toUpperCase() || String(result.left) !== ui.compare.left || String(result.right) !== ui.compare.right) return '';
+  const number = (value) => value == null ? '—' : new Intl.NumberFormat('es', { maximumFractionDigits: 3 }).format(value);
+  const phrase = { left: 'A obtiene el mejor resultado', right: 'B obtiene el mejor resultado', tie: 'Empate', mixed: 'Cada semilla destaca en estadísticas distintas' };
+  const piPhrase = { left: 'A tiene la mayor puntuación de Pi', right: 'B tiene la mayor puntuación de Pi', tie: 'Empate en la puntuación de Pi' };
+  const summary = (result.score ? piPhrase[result.score.winner] : phrase[result.outcome]) ?? 'Resultados de las dos semillas';
+  const score = result.score ? `<tr><th scope="row">Puntuación comparable</th><td class="${result.score.winner === 'left' ? 'comparison-winner' : ''}">${number(result.score.left)} %</td><td class="${result.score.winner === 'right' ? 'comparison-winner' : ''}">${number(result.score.right)} %</td></tr>` : '';
+  const rows = result.rows.map((row) => `<tr><th scope="row">${esc(row.label)}</th><td class="${row.winner === 'left' ? 'comparison-winner' : ''}">${number(row.left)}${row.left == null || !row.unit ? '' : ` ${esc(row.unit)}`}</td><td class="${row.winner === 'right' ? 'comparison-winner' : ''}">${number(row.right)}${row.right == null || !row.unit ? '' : ` ${esc(row.unit)}`}</td></tr>`).join('');
+  return `<div class="form-section"><h3>${esc(summary)}</h3><p class="muted tiny">${esc(result.source)}${result.game ? ` · Referencia registrada hasta ${esc(result.game)}` : result.matchingVersion === false ? ' · Las versiones observadas son distintas' : ''}</p><table class="comparison-table"><thead><tr><th scope="col">Estadística</th><th scope="col">A · #${result.left}</th><th scope="col">B · #${result.right}</th></tr></thead><tbody>${score}${rows}</tbody></table></div>`;
+}
+
+function seedBank() {
+  const title = pageHeading('Banco de semillas', 'Guarda tus hallazgos y compara estadísticas dentro de una misma familia.', button('Ver módulos instalados', { nav: 'modules', glyph: 'chip', css: 'quiet' }));
+  const selectedEntry = state.seeds.find((entry) => entry.key === ui.seedEntry);
+  const families = [...new Set(state.seeds.map((entry) => entry.family))].sort();
+  const filtered = state.seeds.filter((entry) => !ui.seedFamily || entry.family === ui.seedFamily);
+  const listRows = filtered.map((entry) => pick(entry.label || `${entry.family} #${entry.seed}`, `${entry.family} · #${entry.seed}${entry.stats.length ? ` · ${entry.stats.length} estadísticas` : ''}`, entry.key === ui.seedEntry, 'seed-entry', entry.key)).join('');
+  const types = [...new Set([...families, ...state.piFamilies])].sort();
+  const typeList = `<datalist id="seed-families">${types.map((id) => `<option value="${esc(id)}"></option>`).join('')}</datalist>`;
+  const bankOptions = state.seeds.filter((row) => row.family === ui.compare.family.toUpperCase()).map((row) => `<option value="${row.seed}" label="${esc(row.label || row.key)}"></option>`).join('');
+  const stats = selectedEntry?.stats.length ? selectedEntry.stats.map(statInputs).join('') : statInputs();
+  return `${title}${typeList}${state.seedError ? `<div class="inline-note">${icon('info')}<span>${esc(state.seedError)}</span></div>` : ''}<div class="split"><section class="panel"><div class="panel-header"><h2>Mis semillas</h2>${button('Nueva', { local: 'seed-new', glyph: 'plus', css: 'small quiet' })}</div><div class="bar"><select class="field" id="bank-family" aria-label="Filtrar banco por módulo">${option('', 'Todas las familias', ui.seedFamily)}${families.map((id) => option(id, id, ui.seedFamily)).join('')}</select></div><div class="item-picker">${listRows || '<div class="placeholder-row">Todavía no has guardado semillas aquí.</div>'}</div></section>
+    <div><section class="panel panel-pad"><div class="editor-title"><h2>${selectedEntry ? 'Editar semilla guardada' : 'Registrar semilla'}</h2></div><form id="seed-form"><div class="form-grid">${field('Familia del módulo', 'family', selectedEntry?.family, { readonly: Boolean(selectedEntry), extra: 'list="seed-families" maxlength="64" placeholder="UP_HYPX" required' })}${field('Semilla', 'seed', selectedEntry?.seed, { type: 'number', readonly: Boolean(selectedEntry), extra: 'min="0" max="99999" step="1" required' })}${field('Etiqueta', 'label', selectedEntry?.label, { extra: 'maxlength="80"' })}${field('Versión observada', 'game', selectedEntry?.game, { extra: 'maxlength="16" placeholder="7.16"' })}<label class="span">Notas<textarea class="field" name="notes" rows="2" maxlength="700">${esc(selectedEntry?.notes)}</textarea></label></div><div class="form-section"><div class="seed-stat-heading"><h3>Estadísticas observadas en el juego</h3>${button('Añadir fila', { local: 'seed-metric', glyph: 'plus', css: 'small quiet' })}</div><div id="seed-metrics">${stats}</div></div><div class="form-submit actions"><button class="button primary" type="submit">${icon('save')}Guardar semilla</button>${selectedEntry ? button('Quitar del banco', { action: 'seed:remove', data: { key: selectedEntry.key }, css: 'quiet danger' }) + button('Usar en comparación', { local: 'module-compare', data: { family: selectedEntry.family, seed: selectedEntry.seed }, css: 'quiet' }) : ''}</div></form></section>
+    <section class="panel panel-pad" id="compare-panel"><div class="editor-title"><h2>Comparar dos semillas</h2><p class="muted tiny">Elige una familia y compara con tus mediciones o con las tablas de Pi hasta ${esc(state.piVersion)}.</p></div><form id="compare-form"><datalist id="compare-seeds">${bankOptions}</datalist><div class="form-grid">${field('Familia del módulo', 'family', ui.compare.family, { extra: 'list="seed-families" maxlength="64" placeholder="UP_HYPX" required' })}<label>Fuente<select class="field" name="source">${option('pi', 'Tablas de Pi', ui.compare.source)}${option('observed', 'Mis mediciones', ui.compare.source)}</select></label>${field('Semilla A', 'left', ui.compare.left, { type: 'number', extra: 'list="compare-seeds" min="0" max="99999" step="1" required' })}${field('Semilla B', 'right', ui.compare.right, { type: 'number', extra: 'list="compare-seeds" min="0" max="99999" step="1" required' })}</div><div class="form-submit actions"><button class="button primary" type="submit">${icon('search')}Comparar</button>${button('Datos de Pi', { action: 'resource:open', data: { id: 'pi' }, glyph: 'corner', css: 'text' })}</div></form>${compareResults(state.comparison)}</section></div></div>`;
+}
+
 function modHome() {
   const folder = button('Elegir instalación', { action: 'mods:game', glyph: 'folder', css: state.mods ? '' : 'primary' });
   const detect = button('Detectar Steam', { action: 'mods:auto', glyph: 'search', css: 'quiet' });
@@ -258,7 +315,7 @@ function settings() {
   const catalog = state.catalog;
   return `${pageHeading('Configuración', 'Catálogo de contenido y archivos locales de Auralis NMS.')}
   <div class="settings-grid"><div class="panel panel-pad controls-card"><h2>Catálogo del juego</h2><div class="file-strip"><strong>Versión ${esc(catalog.game)}</strong><span class="format">${fmtNumber(catalog.rewards.length)} recompensas</span></div><p>${esc(catalog.origin)}. Importa un catálogo Auralis o una tabla <span class="mono">Rewards.json</span> después de actualizar el juego.</p><form id="catalog-form"><div class="form-grid">${field('Versión para Rewards.json', 'version', catalog.game, { extra: 'placeholder="7.16" pattern="[0-9]{1,2}\\.[0-9]{1,2}(\\.[0-9]{1,2})?" required' })}</div><div class="actions form-submit"><button class="button primary" type="submit">${icon('upload')}Importar catálogo</button>${button('Restaurar catálogo incluido', { action: 'catalog:reset', css: 'quiet', glyph: 'refresh' })}</div></form><div class="actions">${button('Ver parches de Hello Games', { action: 'resource:open', data: { id: 'patches' }, css: 'text', glyph: 'corner' })}</div></div>
-  <div class="panel panel-pad controls-card"><h2>Archivos y respaldos</h2><p>Los guardados HG comprimidos se pueden abrir y exportar como JSON. Al aplicar cambios a un origen compatible, se guarda una copia de respaldo.</p><div class="actions">${button('Abrir respaldos', { action: 'save:backups', glyph: 'folder', css: 'quiet' })}</div></div></div>`;
+  <div class="panel panel-pad controls-card"><h2>Archivos y respaldos</h2><p>Auralis respalda los perfiles recientes y el perfil de Steam único al iniciar. También crea un respaldo al abrir un guardado real o aplicar cambios al archivo.</p>${state.backup ? `<span class="flag ok">${icon('check')}Último respaldo · ${state.backup.count} ${state.backup.count === 1 ? 'archivo' : 'archivos'} · ${esc(fmtDate(Date.parse(state.backup.created)))}</span>` : ''}<div class="actions">${button('Crear respaldo', { action: 'save:backup-now', glyph: 'save' })}${button('Abrir respaldos', { action: 'save:backups', glyph: 'folder', css: 'quiet' })}${button('Twitch y la Anomalía', { action: 'resource:open', data: { id: 'twitch' }, glyph: 'corner', css: 'text' })}</div></div></div>`;
 }
 
 function renderStatus() {
@@ -272,11 +329,11 @@ function renderStatus() {
 function render() {
   const top = ui.route === 'rewards' ? 'account' : state.slot ? 'slot' : 'account';
   toolbar.innerHTML = `${button('Abrir archivo', { action: 'open:file', glyph: 'folder', css: 'quiet' })}${state[top] ? button('Exportar JSON', { action: 'save:copy', data: { kind: top }, glyph: 'download' }) : ''}`;
-  navigation.innerHTML = [['Editor', ['home', 'rewards', 'ships', 'corvettes', 'frigates']], ['Herramientas', ['mods', 'settings']]].map(([title, items]) => `<div class="nav-group"><div class="nav-label">${title}</div>${items.map((id) => `<button type="button" class="nav-item" data-nav="${id}" ${ui.route === id ? 'aria-current="page"' : ''}>${icon(routes[id][1])}${routes[id][0]}</button>`).join('')}</div>`).join('');
+  navigation.innerHTML = [['Editor', ['home', 'rewards', 'ships', 'corvettes', 'frigates', 'modules']], ['Herramientas', ['seeds', 'mods', 'settings']]].map(([title, items]) => `<div class="nav-group"><div class="nav-label">${title}</div>${items.map((id) => `<button type="button" class="nav-item" data-nav="${id}" ${ui.route === id ? 'aria-current="page"' : ''}>${icon(routes[id][1])}${routes[id][0]}</button>`).join('')}</div>`).join('');
   const active = state.slot ?? state.account;
   sidebarBottom.innerHTML = `<div class="profile-card">${icon('file')}<div><strong>${esc(active?.filename ?? 'Perfil local')}</strong><small>${esc(active?.demo ? 'Datos de ejemplo' : active ? active.format : 'Sin archivos abiertos')}</small></div></div>`;
   const scroll = workspace.scrollTop;
-  const views = { home: overview, rewards, ships, corvettes, frigates, mods: modHome, settings };
+  const views = { home: overview, rewards, ships, corvettes, frigates, modules: techModules, seeds: seedBank, mods: modHome, settings };
   workspace.innerHTML = `<div class="page">${views[ui.route]()}</div>`;
   workspace.scrollTop = scroll;
   renderStatus();
@@ -302,8 +359,22 @@ document.addEventListener('click', (event) => {
     if (local === 'part') ui.part = data.id;
     if (local === 'frigate') ui.frigate = data.id;
     if (local === 'mod-state') ui.modState = data.id;
+    if (local === 'module') ui.module = data.id;
+    if (local === 'seed-entry') ui.seedEntry = data.id;
+    if (local === 'seed-new') ui.seedEntry = '';
+    if (local === 'seed-metric') {
+      const metrics = document.querySelector('#seed-metrics');
+      if (metrics && metrics.children.length < 20) metrics.insertAdjacentHTML('beforeend', statInputs());
+      return;
+    }
+    if (local === 'module-compare') {
+      const sameFamily = ui.compare.family.toUpperCase() === data.family;
+      ui.compare = { family: data.family, left: String(data.seed), right: sameFamily ? ui.compare.right : '', source: ui.compare.source };
+      ui.route = 'seeds';
+    }
     render();
     if (local === 'part') document.querySelector('.part-picker [aria-pressed="true"]')?.focus({ preventScroll: true });
+    if (local === 'module-compare') document.querySelector('#compare-panel')?.scrollIntoView({ block: 'nearest' });
   }
 });
 
@@ -324,6 +395,14 @@ document.addEventListener('input', (event) => {
 document.addEventListener('change', (event) => {
   if (event.target.id === 'reward-expedition') { ui.expedition = event.target.value; ui.page = 0; render(); }
   if (event.target.id === 'save-context') void run('context:select', { id: event.target.value });
+  if (event.target.id === 'module-group') { ui.moduleGroup = event.target.value; ui.module = ''; render(); }
+  if (event.target.id === 'bank-family') { ui.seedFamily = event.target.value; render(); }
+  if (event.target.id === 'module-saved-seed' && event.target.value !== '') document.querySelector('#module-form [name="seed"]').value = event.target.value;
+  if (event.target.name === 'family' && event.target.form?.id === 'compare-form') {
+    const datalist = document.querySelector('#compare-seeds');
+    const matching = state.seeds.filter((row) => row.family === event.target.value.trim().replace(/^\^/, '').toUpperCase());
+    datalist.innerHTML = matching.map((row) => `<option value="${row.seed}" label="${esc(row.label || row.key)}"></option>`).join('');
+  }
 });
 
 document.addEventListener('submit', (event) => {
@@ -343,6 +422,22 @@ document.addEventListener('submit', (event) => {
     void run('frigate:update', { index: ui.frigate, name: data.get('name'), seed: data.get('seed'), traits: traits.length ? traits : undefined, stats: stats.length ? stats : undefined });
   } else if (form.id === 'catalog-form') {
     void run('catalog:import', { version: data.get('version') });
+  } else if (form.id === 'module-form') {
+    const module = state.modules.find((entry) => entry.key === ui.module);
+    if (module) void run('module:update', { key: module.key, id: module.id, seed: data.get('seed') });
+  } else if (form.id === 'seed-form') {
+    const values = data.getAll('metric-value');
+    const units = data.getAll('metric-unit');
+    const goals = data.getAll('metric-goal');
+    const stats = data.getAll('metric').flatMap((label, index) => label || values[index] ? [{ label, value: values[index] === '' ? null : Number(values[index]), unit: units[index], goal: goals[index] }] : []);
+    const family = data.get('family').trim().replace(/^\^/, '').toUpperCase();
+    const seed = Number(data.get('seed'));
+    const editKey = form.elements.family.readOnly ? ui.seedEntry : '';
+    ui.seedEntry = `${family}#${seed}`;
+    void run('seed:save', { family, seed, editKey, label: data.get('label'), game: data.get('game'), notes: data.get('notes'), stats });
+  } else if (form.id === 'compare-form') {
+    ui.compare = { family: data.get('family').trim().replace(/^\^/, '').toUpperCase(), left: String(Number(data.get('left'))), right: String(Number(data.get('right'))), source: data.get('source') };
+    void run('seed:compare', ui.compare);
   }
 });
 

@@ -8,6 +8,9 @@ const { loadCatalog, normaliseCatalog, rewardStatus, unlockRewards } = require('
 const fleet = require('../app/core/fleet.cjs');
 const mods = require('../app/core/mods.cjs');
 const { demo } = require('../app/core/demo.cjs');
+const { backupFiles, backupFile } = require('../app/core/backups.cjs');
+const { describeModules, updateModule } = require('../app/core/modules.cjs');
+const { seedEntry, validateSeedBank, compareObserved } = require('../app/core/seeds.cjs');
 const catalog = normaliseCatalog(require('../app/catalog/default.json'));
 const { gameFixture, hgBlock, zipFixture } = require('./fixtures.cjs');
 
@@ -27,6 +30,7 @@ test('lee guardados HG por bloques con claves compactas y números de 64 bits', 
   const cut = raw.indexOf(Buffer.from('Ó')) + 1;
   const file = path.join(directory, 'save.hg');
   await fs.writeFile(file, Buffer.concat([hgBlock(raw.subarray(0, cut)), hgBlock(raw.subarray(cut))]));
+  await fs.writeFile(path.join(directory, 'mf_save.hg'), 'companion fixture');
   const slot = await openDocument(file);
   assert.equal(slot.kind, 'slot');
   assert.equal(slot.format, 'HG · LZ4');
@@ -41,6 +45,54 @@ test('lee guardados HG por bloques con claves compactas y números de 64 bits', 
   const overlap = Buffer.concat([Buffer.from([0x32]), Buffer.from('abc'), Buffer.from([3, 0, 0x50]), Buffer.from('defgh')]);
   assert.equal(decodeLz4(overlap, 14).toString(), 'abcabcabcdefgh');
   assert.throws(() => decodeDocument(hgBlock('{"a":5}').subarray(0, -1)), /Tamaño de bloque/);
+});
+
+test('aplica un cambio al HG comprimido independiente conservando su formato', async (t) => {
+  const root = await scratch(t);
+  const file = path.join(root, 'save.hg');
+  const old = Buffer.from('{"PlayerStateData":{"ShipOwnership":[],"FleetFrigates":[],"Inventory_TechOnly":{"Slots":[{"Type":{"InventoryType":"Technology"},"Id":"^UP_JETX#318","Index":{"X":0,"Y":1}}]}},"UserTag":18446744073709551615}\0');
+  const before = hgBlock(old);
+  await fs.writeFile(file, before);
+  const draft = await openDocument(file);
+  assert.equal(draft.writable, true);
+  const [module] = describeModules(draft, 'base');
+  assert.equal(updateModule(draft, 'base', { key: module.key, id: module.id, seed: '8251' }), true);
+  const backups = path.join(root, 'originales');
+  const backup = await applyDocument(draft, backups);
+  assert.deepEqual(await fs.readFile(path.join(backups, backup)), before);
+  const next = await openDocument(file);
+  assert.equal(next.format, 'HG · LZ4');
+  assert.equal(next.root.UserTag.value, '18446744073709551615');
+  assert.equal(describeModules(next, 'base')[0].id, '^UP_JETX#8251');
+});
+
+test('respalda un perfil realista en cada inicio y copia los metadatos como bytes', async (t) => {
+  const root = await scratch(t);
+  const game = path.join(root, 'perfil');
+  const backups = path.join(root, 'backups');
+  await fs.mkdir(game);
+  const files = {
+    'accountdata.hg': Buffer.from('{"UnlockedTwitchRewards":[],"UnlockedSeasonRewards":[]}'),
+    'mf_accountdata.hg': Buffer.from([1, 39, 27, 0, 255]),
+    'save.hg': hgBlock('{"PlayerStateData":{"ShipOwnership":[]}}'),
+    'mf_save.hg': Buffer.from([2, 38, 26, 0, 254]),
+  };
+  for (const [name, bytes] of Object.entries(files)) await fs.writeFile(path.join(game, name), bytes);
+  await fs.writeFile(path.join(game, 'otro.json'), '{}');
+  const account = path.join(game, 'accountdata.hg');
+  const startup = await backupFiles([account, path.join(game, 'save.hg')], backups);
+  assert.deepEqual(startup.errors, []);
+  assert.equal(startup.completed.length, 1);
+  assert.equal(startup.completed[0].count, 4);
+  const opened = await openDocument(account);
+  const beforeEdit = await backupFile(account, backups, { expectedHash: opened.hash });
+  assert.notEqual(beforeEdit.name, startup.completed[0].name);
+  for (const [name, bytes] of Object.entries(files)) {
+    assert.deepEqual(await fs.readFile(path.join(backups, startup.completed[0].name, name)), bytes);
+    assert.deepEqual(await fs.readFile(path.join(backups, beforeEdit.name, name)), bytes);
+  }
+  await assert.rejects(backupFile(account, backups, { expectedHash: 'otra-versión' }), /cambió después/);
+  assert.equal((await fs.readdir(backups)).length, 2);
 });
 
 test('desbloquea Twitch y expediciones por lotes de forma idempotente', () => {
@@ -137,6 +189,38 @@ test('edita los datos de una fragata dentro del contexto seleccionado', () => {
   assert.equal(fleet.describeFrigates(player)[0].name, 'Longitud');
   assert.equal(fleet.describeFrigates(player)[0].stats[0], 18);
   assert.throws(() => fleet.updateFrigate(slot, { context: 'expedition', index: frigate.index, name: 'Otro' }), /Abre una partida/);
+});
+
+test('edita la semilla de una tecnología sin mover su ranura ni cambiar su tipo', () => {
+  const { slot } = demo(catalog);
+  const player = slot.contexts[0].player;
+  player.Multitools = [{ Store: { Slots: [{ Type: { InventoryType: 'Technology' }, Id: '^UP_LASERX#62', Index: { X: 6, Y: 4 } }] } }];
+  player.ActiveMultioolIndex = 0;
+  player.WeaponInventory = { Slots: [{ Type: { InventoryType: 'Technology' }, Id: '^UP_LASERX#62', Index: { X: 6, Y: 4 } }] };
+  const active = describeModules(slot, 'base').filter((entry) => entry.family === 'UP_LASERX');
+  assert.equal(active.length, 1);
+  const [target] = active;
+  assert.throws(() => updateModule(slot, 'base', { key: target.key, id: target.id, seed: 100000 }), /99999/);
+  assert.equal(updateModule(slot, 'base', { key: target.key, id: target.id, seed: 7512 }), true);
+  assert.deepEqual(describeModules(slot, 'base').find((entry) => entry.key === target.key), { ...target, id: '^UP_LASERX#7512', seed: 7512 });
+  assert.equal(player.Multitools[0].Store.Slots[0].Id, '^UP_LASERX#7512');
+  assert.equal(read(player.WeaponInventory.Slots[0], 'Type').InventoryType, 'Technology');
+  assert.throws(() => updateModule(slot, 'base', { key: target.key, id: target.id, seed: 36 }), /cambió/);
+});
+
+test('compara bonificaciones por familia, unidad, versión y dirección de mejora', () => {
+  const create = (seed, game, range, fuel) => seedEntry({ family: '^UP_HYPX', seed, game, stats: [
+    { label: 'Alcance', unit: 'al', goal: 'higher', value: range },
+    { label: 'Coste de combustible', unit: '%', goal: 'lower', value: fuel },
+  ] });
+  const a = create(10, '7.16', 210, 9.5);
+  const b = create(20, '7.16', 205, 7.2);
+  const entries = validateSeedBank({ schema: 1, entries: [a, b] });
+  assert.equal(entries[0].key, 'UP_HYPX#10');
+  const result = compareObserved(...entries);
+  assert.equal(result.outcome, 'mixed');
+  assert.deepEqual(result.rows.map(({ winner }) => winner), ['left', 'right']);
+  assert.equal(compareObserved(a, create(20, '6.02', 205, 7.2)).outcome, null);
 });
 
 test('importa datos de un parche posterior conservando el catálogo de piezas', async (t) => {
