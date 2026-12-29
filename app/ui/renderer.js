@@ -36,6 +36,7 @@ const icons = {
   upload: '<path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   refresh: '<path d="M20 8a8 8 0 1 0 0 8m0-12v4h-4"/>',
+  live: '<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M11 21h2m1-13-3 3h3l-3 3"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
   chip: '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM8 2v3m4-3v3m4-3v3M8 19v3m4-3v3m4-3v3M2 8h3m-3 4h3m-3 4h3m14-8h3m-3 4h3m-3 4h3"/>',
@@ -328,7 +329,7 @@ function renderStatus() {
 
 function render() {
   const top = ui.route === 'rewards' ? 'account' : state.slot ? 'slot' : 'account';
-  toolbar.innerHTML = `${button('Abrir archivo', { action: 'open:file', glyph: 'folder', css: 'quiet' })}${state[top] ? button('Exportar JSON', { action: 'save:copy', data: { kind: top }, glyph: 'download' }) : ''}`;
+  toolbar.innerHTML = `${button('En vivo', { action: 'live:open', glyph: 'live', css: 'primary' })}${button('Abrir archivo', { action: 'open:file', glyph: 'folder', css: 'quiet' })}${state[top] ? button('Exportar JSON', { action: 'save:copy', data: { kind: top }, glyph: 'download' }) : ''}`;
   navigation.innerHTML = [['Editor', ['home', 'rewards', 'ships', 'corvettes', 'frigates', 'modules']], ['Herramientas', ['seeds', 'mods', 'settings']]].map(([title, items]) => `<div class="nav-group"><div class="nav-label">${title}</div>${items.map((id) => `<button type="button" class="nav-item" data-nav="${id}" ${ui.route === id ? 'aria-current="page"' : ''}>${icon(routes[id][1])}${routes[id][0]}</button>`).join('')}</div>`).join('');
   const active = state.slot ?? state.account;
   sidebarBottom.innerHTML = `<div class="profile-card">${icon('file')}<div><strong>${esc(active?.filename ?? 'Perfil local')}</strong><small>${esc(active?.demo ? 'Datos de ejemplo' : active ? active.format : 'Sin archivos abiertos')}</small></div></div>`;
@@ -339,15 +340,20 @@ function render() {
   renderStatus();
 }
 
+function navigate(route) {
+  ui.route = route;
+  if (!state) return;
+  workspace.scrollTop = 0;
+  render();
+  workspace.focus({ preventScroll: true });
+}
+
 document.addEventListener('click', (event) => {
   const target = event.target.closest('button[data-action], button[data-ui], button[data-nav]');
   if (!target || target.disabled || !state || pending) return;
   const data = JSON.parse(target.dataset.payload || '{}');
   if (target.dataset.nav && Object.hasOwn(routes, target.dataset.nav)) {
-    ui.route = target.dataset.nav;
-    workspace.scrollTop = 0;
-    render();
-    workspace.focus({ preventScroll: true });
+    navigate(target.dataset.nav);
   } else if (target.dataset.action) {
     void run(target.dataset.action, data);
   } else {
@@ -441,4 +447,7 @@ document.addEventListener('submit', (event) => {
   }
 });
 
+window.auralis.onRoute((route) => {
+  if (Object.hasOwn(routes, route)) navigate(route);
+});
 void run('state');

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+    <title>Auralis NMS · En vivo</title>
+    <link href="live.css" rel="stylesheet">
+    <script src="live.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div>
+        <p class="brand">Auralis NMS</p>
+        <h1>En vivo</h1>
+      </div>
+      <button class="icon-button" id="close" type="button" aria-label="Ocultar panel">×</button>
+    </header>
+    <main>
+      <div class="connection">
+        <p id="game-status" role="status">Buscando el juego…</p>
+        <button id="refresh" type="button">Actualizar</button>
+      </div>
+      <section class="actions" aria-label="Controles del juego">
+        <div class="action">
+          <button type="button" data-game="recharge" disabled>
+            <strong>Recargar equipo</strong>
+            <small>Menú rápido de recarga</small>
+          </button>
+          <select data-binding="recharge" aria-label="Atajo de recarga en el juego" disabled></select>
+        </div>
+        <div class="action">
+          <button type="button" data-game="inventory" disabled>
+            <strong>Instalar tecnología</strong>
+            <small>Abre el inventario del juego</small>
+          </button>
+          <kbd>Tab</kbd>
+        </div>
+        <div class="action">
+          <button type="button" data-game="ship" disabled>
+            <strong>Invocar o cambiar nave</strong>
+            <small>Usa el menú rápido de tu flota</small>
+          </button>
+          <select data-binding="ship" aria-label="Atajo de nave en el juego" disabled></select>
+        </div>
+      </section>
+      <p class="hint">Asigna un atajo en el menú rápido del juego con <kbd>Ctrl</kbd> + número. La tecla <kbd>X</kbd> abre el menú.</p>
+      <p class="hint">Si el juego no responde al botón, pulsa la tecla indicada con el juego enfocado.</p>
+      <div class="editor-links" aria-label="Abrir editor de guardados">
+        <button type="button" data-editor="modules">Semillas en el editor</button>
+        <button type="button" data-editor="ships">Naves en el editor</button>
+      </div>
+    </main>
+    <footer id="shortcut" hidden><kbd>Ctrl</kbd> + <kbd>Mayús</kbd> + <kbd>F10</kbd> para mostrar u ocultar</footer>
+  </body>
+</html>

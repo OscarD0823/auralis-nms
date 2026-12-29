@@ -13,6 +13,7 @@ const { comparePi, piFamilies, piVersion } = require('../core/pi.cjs');
 const { readBounded, writeFileAtomically, publishCopy } = require('../core/files.cjs');
 const { demo } = require('../core/demo.cjs');
 const { detectProfiles, profileFiles, detectGame, requireClosedGame } = require('../core/discover.cjs');
+const { createLivePanel } = require('./live-panel.cjs');
 const builtin = normaliseCatalog(require('../catalog/default.json'));
 
 const index = path.join(__dirname, '../ui/index.html');
@@ -30,7 +31,7 @@ function unlockedFor(account) {
   return Object.fromEntries(Object.keys(GROUPS).map((kind) => [kind, [...rewardStatus(account, kind)]]));
 }
 
-async function createDesktop({ show = true, discoverLocal = true, ensureGameClosed = requireClosedGame } = {}) {
+async function createDesktop({ show = true, discoverLocal = true, ensureGameClosed = requireClosedGame, liveControls } = {}) {
   await app.whenReady();
   const directory = app.getPath('userData');
   const gameConfig = path.join(directory, 'installation.json');
@@ -72,6 +73,10 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
   win.on('page-title-updated', (event) => event.preventDefault());
   win.webContents.session.setPermissionCheckHandler(() => false);
   win.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  const livePanel = await createLivePanel({
+    owner: win, directory, icon, visible: show, controls: liveControls,
+    gameRoot: () => state.modView?.root ?? (discoverLocal ? detectGame() : null),
+  });
 
   function summary(document) {
     if (!document) return null;
@@ -179,6 +184,7 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
 
   const commands = {
     state: () => {},
+    'live:open': () => livePanel.showPanel(),
     'discover:local': async () => {
       state.found = await detectProfiles();
       return state.found.length ? 'Se encontraron archivos de guardado.' : 'No hay perfiles en la carpeta habitual de Steam o GOG.';

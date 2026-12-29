@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const { setTimeout: delay } = require('node:timers/promises');
-const { app, dialog } = require('electron');
+const { app, BrowserWindow, dialog } = require('electron');
 const { createDesktop } = require('../app/desktop/main.cjs');
 const { gameFixture, zipFixture } = require('./fixtures.cjs');
 
@@ -22,7 +22,14 @@ async function smoke() {
   await fs.writeFile(path.join(profile, 'mf_accountdata.hg'), 'metadatos de prueba');
   await fs.writeFile(path.join(directory, 'recent-saves.json'), JSON.stringify({ account: original }));
   await fs.writeFile(zip, zipFixture('Orbit/METADATA/TEST.MBIN', 'datos de prueba'));
-  const win = await createDesktop({ show: false, discoverLocal: false, ensureGameClosed: async () => {} });
+  const sent = [];
+  const win = await createDesktop({
+    show: false, discoverLocal: false, ensureGameClosed: async () => {},
+    liveControls: {
+      probe: async (root) => ({ ready: root === game, message: root === game ? 'Juego de prueba abierto' : 'Sin juego' }),
+      send: async (root, key) => { sent.push({ root, key }); },
+    },
+  });
   dialog.showSaveDialog = async () => ({ canceled: false, filePath: copy });
   dialog.showMessageBox = async () => ({ response: 1 });
   dialog.showOpenDialog = async (_win, options) => ({ canceled: false, filePaths: [options.properties.includes('openDirectory') ? game : options.filters[0].extensions.includes('hg') ? original : zip] });
@@ -32,12 +39,12 @@ async function smoke() {
     if (details.level === 'error') failures.push(details.message);
   });
 
-  async function until(expression) {
+  async function until(expression, evaluatePage = evaluate) {
     for (let attempts = 0; attempts < 70; attempts++) {
-      if (await evaluate(expression)) return;
+      if (await evaluatePage(expression)) return;
       await delay(75);
     }
-    const page = await evaluate('document.body.innerText');
+    const page = await evaluatePage('document.body.innerText');
     throw new Error(`La interfaz no llegó al estado esperado (${expression}).\n${page.slice(0, 1600)}`);
   }
 
@@ -125,8 +132,36 @@ async function smoke() {
     await has('Orbit');
     await click('[data-action="mods:move"]');
     await has('Aquí podrás recuperar los mods desinstalados');
+
+    await click('[data-action="live:open"]');
+    await until('!document.querySelector("main").hasAttribute("aria-busy")');
+    const panel = BrowserWindow.getAllWindows().find((window) => window.webContents.getURL().endsWith('/live.html'));
+    assert.ok(panel?.isAlwaysOnTop());
+    const live = (code) => panel.webContents.executeJavaScript(code);
+    panel.webContents.on('console-message', (_event, details) => {
+      if (details.level === 'error') failures.push(details.message);
+    });
+    await until('document.querySelector("#game-status").dataset.state === "ready"', live);
+    assert.equal(await live('Boolean(window.require || window.auralis)'), false);
+    if (panel.getContentSize()[1] >= 450) assert.equal(await live('document.documentElement.scrollHeight <= window.innerHeight'), true);
+    assert.ok((await live('window.auralisLive.call("game", { action: "Escape" })')).error);
+    assert.deepEqual(sent, []);
+    await live(`{
+      const select = document.querySelector('[data-binding="recharge"]');
+      select.value = '0';
+      select.dispatchEvent(new Event('change'));
+    }`);
+    await until('!document.querySelector("[data-game]").disabled', live);
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(directory, 'live-controls.json'), 'utf8')), { recharge: '0', ship: '' });
+    for (const action of ['recharge', 'inventory', 'ship']) {
+      await live(`document.querySelector('[data-game="${action}"]').click()`);
+      await until('!document.querySelector("[data-game]").disabled', live);
+    }
+    assert.deepEqual(sent, [{ root: game, key: '0' }, { root: game, key: 'TAB' }, { root: game, key: 'X' }]);
+    await live('document.querySelector("[data-editor=modules]").click()');
+    await has('UP_JETX');
     assert.deepEqual(failures, []);
-    console.log('Flujos de escritorio verificados: recompensas, naves, corbetas, fragatas, respaldos, semillas y mods.');
+    console.log('Flujos de escritorio verificados: recompensas, naves, corbetas, fragatas, respaldos, semillas, mods y panel en vivo.');
   } finally {
     win.destroy();
     if (path.dirname(path.resolve(directory)) === path.resolve(os.tmpdir()) && path.basename(directory).startsWith('auralis-nms-ui-')) {

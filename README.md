@@ -18,6 +18,22 @@ Para abrir tus archivos, usa **Buscar perfiles** o **Abrir guardado**. En Steam 
 | Banco de semillas | Guardar semillas instaladas o ingresarlas manualmente. Comparar dos semillas de una familia con estadísticas observadas o una tabla de referencia de Pi. |
 | Mods | Instalar ZIP o carpetas de recursos, activar y desactivar mods, desinstalarlos y recuperarlos. |
 
+## Panel en vivo
+
+Con Auralis y No Man’s Sky abiertos, pulsa **Ctrl + Mayús + F10** o el botón **En vivo** del editor. Si la pantalla completa exclusiva cubre el panel, selecciona el modo ventana sin bordes en el juego. Auralis detecta la instalación de Steam o usa la que selecciones en **Mods**.
+
+| Control | Acción durante la partida |
+| --- | --- |
+| Recargar equipo | Abre el menú rápido. Con un atajo asignado, abre la opción de recarga de la tecnología que elegiste en el juego. |
+| Instalar tecnología | Abre el inventario con **Tab**. Selecciona la tecnología disponible desde una casilla de equipo. |
+| Invocar o cambiar nave | Abre el menú rápido. Con un atajo asignado, selecciona la opción de invocación de una nave propia. |
+
+Para asignar un número, abre el menú rápido con **X**, resalta el comando de recarga o de nave y pulsa **Ctrl + número**. Después selecciona el mismo número en Auralis. La recarga usa los recursos de la partida y la instalación de tecnologías requiere los planos, módulos o materiales correspondientes. Estas acciones se realizan en la partida abierta sin crear un guardado manual. [Atajos del menú rápido](https://www.nomanssky.com/2018/09/development-update-1-59/)
+
+Si el juego no recibe una pulsación del panel, usa la tecla indicada con el juego enfocado. El panel usa **X** y **Tab** como teclas predeterminadas.
+
+Los accesos **Semillas en el editor** y **Naves en el editor** abren las secciones del guardado donde se pueden editar esos datos.
+
 ## Respaldos y guardado
 
 Al iniciar, Auralis crea un respaldo de los perfiles recientes y del perfil único de Steam si lo detecta. Al abrir un guardado real también crea un respaldo antes de habilitar la edición. En un perfil de PC, el respaldo incluye la cuenta, las partidas y sus metadatos asociados como archivos originales. Puedes encontrar los respaldos en **Configuración → Abrir respaldos**.
@@ -54,7 +70,7 @@ Si un parche cambia la estructura de los guardados, verifica las claves de `app/
 
 ## Desarrollo en Windows
 
-Requiere Node.js 22.12 o posterior. La aplicación se ejecuta localmente. Desde el proyecto puedes iniciar la interfaz, verificar el núcleo, ejecutar la prueba de escritorio y generar la carpeta portátil `dist/Auralis NMS-win32-x64`.
+Requiere Node.js 22.12 o posterior. Los comandos de inicio y empaquetado compilan el control de Windows con el compilador de .NET Framework 4.x de 64 bits. Desde el proyecto puedes iniciar la interfaz, verificar el núcleo, ejecutar la prueba de escritorio y generar la carpeta portátil `dist/Auralis NMS-win32-x64`.
 
 ```powershell
 npm ci
