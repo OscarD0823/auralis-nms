@@ -10,7 +10,8 @@ const mods = require('../app/core/mods.cjs');
 const { demo } = require('../app/core/demo.cjs');
 const { backupFiles, backupFile } = require('../app/core/backups.cjs');
 const { describeModules, updateModule } = require('../app/core/modules.cjs');
-const { seedEntry, validateSeedBank, compareObserved } = require('../app/core/seeds.cjs');
+const { seedEntry, validateSeedBank, compareObserved, parseSeedList, installedSeeds, mergeSeedEntries } = require('../app/core/seeds.cjs');
+const { hangarContext, fleetEntries, nextFeatured } = require('../app/core/hangar.cjs');
 const catalog = normaliseCatalog(require('../app/catalog/default.json'));
 const { gameFixture, hgBlock, zipFixture } = require('./fixtures.cjs');
 
@@ -45,6 +46,50 @@ test('lee guardados HG por bloques con claves compactas y números de 64 bits', 
   const overlap = Buffer.concat([Buffer.from([0x32]), Buffer.from('abc'), Buffer.from([3, 0, 0x50]), Buffer.from('defgh')]);
   assert.equal(decodeLz4(overlap, 14).toString(), 'abcabcabcdefgh');
   assert.throws(() => decodeDocument(hgBlock('{"a":5}').subarray(0, -1)), /Tamaño de bloque/);
+});
+
+test('incorpora semillas de una lista atribuida y módulos instalados conservando mediciones propias', () => {
+  const list = parseSeedList([
+    'Lista consultada en zencq/Pi', 'UP_HYPX – Hyperdrive', '1', 'Motor de prueba', 'LY 319.99996, 100%', '...',
+    'Viajero (PC):crown: — 27/03/2025 9:02', 'UP_TESTX — Ejemplo', '441', 'Otro módulo', 'Damage 4.09124, Rate (null)',
+  ].join('\n'), 'Lista.txt');
+  assert.deepEqual(list.map((entry) => entry.key), ['UP_HYPX#1', 'UP_TESTX#441']);
+  assert.deepEqual(list[0].stats, [{ label: 'Alcance de salto', value: 319.99996, unit: 'al', goal: 'higher' }]);
+  assert.match(list[0].notes, /100%/);
+  assert.deepEqual(list[0].sources, ['Lista de Viajero', 'zencq/Pi y aportes de la comunidad']);
+  const installed = installedSeeds(demo(catalog).slot);
+  assert.equal(installed.length, 4);
+  const own = seedEntry({ family: 'UP_HYPX', seed: 1, label: 'Mi medición', game: '7.16', stats: [{ label: 'Alcance de salto', value: 302, unit: 'al' }] });
+  const { entries, added, updated } = mergeSeedEntries([own], [...list, ...installed]);
+  assert.equal(added, 4);
+  assert.equal(updated, 1);
+  assert.equal(entries[0].label, own.label);
+  assert.equal(entries[0].game, own.game);
+  assert.deepEqual(entries[0].stats, own.stats);
+  assert.deepEqual(entries[0].sources, [...list[0].sources, 'Partida de demostración']);
+  assert.deepEqual(mergeSeedEntries(entries, [...list, ...installed]), { entries, added: 0, updated: 0 });
+});
+
+test('rota por la flota de un mismo slot HG y edita los campos compactos del carguero', () => {
+  const resource = { '93M': 'MODELS/COMMON/SPACECRAFT/INDUSTRIAL/PIRATEFREIGHTER.SCENE.MBIN', '@EL': [true, '0x01'] };
+  const raw = { F2P: 4735, XTp: 'Main', vLc: { '6f=': { '@Cs': [], bIR: resource, kYq: [true, '0x02'], vxi: '', '8ZP': { 'B@N': { '1o6': 'S' } } } } };
+  const document = decodeDocument(Buffer.from(JSON.stringify(raw)));
+  document.file = path.resolve('sample', 'save.hg');
+  const context = hangarContext(document);
+  assert.equal(context, 'base');
+  assert.equal(fleet.describeFreighter(document.contexts[0].player).family, 'Carguero pirata');
+  assert.throws(() => fleet.updateFreighter(document, { context, name: 'Otro', seed: 20 }), /0x/);
+  assert.equal(fleet.describeFreighter(document.contexts[0].player).name, '');
+  assert.equal(fleet.updateFreighter(document, { context, name: 'Carga Boreal', grade: 'A', seed: '0x1af', homeSeed: '0x24' }), true);
+  const edited = fleet.describeFreighter(document.contexts[0].player);
+  assert.deepEqual([edited.name, edited.grade, edited.seed, edited.homeSeed], ['Carga Boreal', 'A', '0x1AF', '0x24']);
+  const [featured] = fleetEntries(document, context, catalog);
+  document.file = path.resolve('sample', 'save2.hg');
+  assert.equal(fleetEntries(document, context, catalog)[0].id, featured.id);
+  const demoFleet = fleetEntries(demo(catalog).slot, 'base', catalog);
+  assert.deepEqual(demoFleet.map((entry) => entry.kind), ['ships', 'freighter', 'corvettes', 'ships']);
+  assert.equal(nextFeatured(demoFleet, demoFleet[0].id).kind, 'freighter');
+  assert.equal(nextFeatured(demoFleet, demoFleet.at(-1).id), demoFleet[0]);
 });
 
 test('aplica un cambio al HG comprimido independiente conservando su formato', async (t) => {

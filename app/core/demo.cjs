@@ -6,6 +6,10 @@ function demo(catalog) {
   const ship = (Name, Filename, Seed, InventoryClass) => ({ Name, Resource: { Filename, Seed: [true, Seed] }, Inventory: { Class: { InventoryClass } } });
   const corvettePart = (ObjectID, Position) => ({ ObjectID: `^${ObjectID}`, Position: [...Position, 1], At: [0, 0, 1], Up: [0, 1, 0] });
   const player = {
+    PlayerFreighterName: 'Vigía de Ámbar',
+    CurrentFreighter: { Filename: 'MODELS/COMMON/SPACECRAFT/INDUSTRIAL/FREIGHTER.SCENE.MBIN', Seed: [true, '0x7811'] },
+    CurrentFreighterHomeSystemSeed: [true, '0x92B1'],
+    FreighterInventory: { Class: { InventoryClass: 'A' } },
     ShipOwnership: [
       ship('Correo de Cobre', model.scene, '0x436F70706572', 'A'),
       ship('Luz de Nácar', catalog.seeds[0].scene, catalog.seeds[0].seed, 'S'),

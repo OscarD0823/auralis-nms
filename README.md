@@ -4,7 +4,9 @@ Editor de guardados y gestor de mods para No Man’s Sky en Windows, desarrollad
 
 ## Abrir el hangar
 
-Ejecuta **Auralis NMS.exe** desde la carpeta de la compilación portátil. Sus archivos de la misma carpeta forman parte de la aplicación. En **Hangar → Ver demostración** puedes recorrer el editor con datos de ejemplo.
+Descarga el ZIP de Windows x64, extráelo y ejecuta **Auralis NMS.exe** en su carpeta. En **Hangar → Ver demostración** puedes recorrer el editor con datos de ejemplo. [Descargar Auralis NMS](https://github.com/OscarD0823/auralis-nms/releases/latest)
+
+El Hangar alterna entre naves, diseños de corbeta y el carguero de la partida reciente. Si hay un solo perfil local y todavía no seleccionaste una partida, usa la ranura más reciente. **Añadir foto** vincula una captura a la entrada mostrada y **Ver otra** avanza por la colección. Las capturas se guardan en los datos locales de Auralis.
 
 Para abrir tus archivos, usa **Buscar perfiles** o **Abrir guardado**. En Steam para PC, los perfiles suelen estar en `%APPDATA%\HelloGames\NMS`. Puedes cargar a la vez una partida y el archivo `accountdata.hg` de su cuenta. Si la partida contiene un contexto de expedición compatible, el selector del editor permite trabajar en ese contexto.
 
@@ -13,6 +15,7 @@ Para abrir tus archivos, usa **Buscar perfiles** o **Abrir guardado**. En Steam 
 | Recompensas | Consultar qué premios están registrados en la cuenta y cuáles se reclamaron en la partida del mismo perfil. Preparar altas por separado, por expedición o en lote. El catálogo inicial contiene 435 drops y 293 entradas de las expediciones 1 a 23. |
 | Naves | Editar nombre, clase y semilla. Usar variantes Calamar y Royal si ya tienes una nave de familia Exótica. Cambiar cabina, alas y demás piezas compatibles cuando la nave tiene datos de fabricación. |
 | Corbetas | Editar las piezas de una corbeta existente, mover piezas en tres ejes e importar o exportar su plano. Las sustituciones de módulos se eligen dentro de la categoría de la pieza. La importación necesita una corbeta de destino ya construida. |
+| Carguero | Consultar y editar el nombre, la clase y las semillas de apariencia y del sistema de origen. Abrir las mejoras del carguero desde su ficha. |
 | Fragatas | Editar nombre, semilla, rasgos y estadísticas de las fragatas que pertenecen a la flota del carguero. |
 | Módulos | Consultar y cambiar la semilla de las mejoras instaladas en el exotraje, las naves, las multiherramientas, el carguero y las exonaves. El editor conserva la posición y la familia del módulo. |
 | Banco de semillas | Guardar semillas instaladas o ingresarlas manualmente. Comparar dos semillas de una familia con estadísticas observadas o una tabla de referencia de Pi. |
@@ -20,19 +23,20 @@ Para abrir tus archivos, usa **Buscar perfiles** o **Abrir guardado**. En Steam 
 
 ## Panel en vivo
 
-Con Auralis y No Man’s Sky abiertos, pulsa **Ctrl + Mayús + F10** o el botón **En vivo** del editor. Si la pantalla completa exclusiva cubre el panel, selecciona el modo ventana sin bordes en el juego. Auralis detecta la instalación de Steam o usa la que selecciones en **Mods**.
+Con Auralis y No Man’s Sky abiertos, pulsa **Ctrl + Mayús + F10** o abre **Configuración → Abrir panel en vivo**. Si la pantalla completa exclusiva cubre el panel, selecciona el modo ventana sin bordes en el juego. Auralis detecta la instalación de Steam o usa la que selecciones en **Mods**.
 
 | Control | Acción durante la partida |
 | --- | --- |
 | Recargar equipo | Abre el menú rápido. Con un atajo asignado, abre la opción de recarga de la tecnología que elegiste en el juego. |
-| Instalar tecnología | Abre el inventario con **Tab**. Selecciona la tecnología disponible desde una casilla de equipo. |
+| Instalar tecnología | Abre el inventario con **Vista** en el mando o **Tab** en el teclado. Selecciona la tecnología disponible desde una casilla de equipo. |
 | Invocar o cambiar nave | Abre el menú rápido. Con un atajo asignado, selecciona la opción de invocación de una nave propia. |
+| Invocar carguero | Abre el menú rápido para elegir el carguero cuando el juego permita invocarlo. |
 
 Para asignar un número, abre el menú rápido con **X**, resalta el comando de recarga o de nave y pulsa **Ctrl + número**. Después selecciona el mismo número en Auralis. La recarga usa los recursos de la partida y la instalación de tecnologías requiere los planos, módulos o materiales correspondientes. Estas acciones se realizan en la partida abierta sin crear un guardado manual. [Atajos del menú rápido](https://www.nomanssky.com/2018/09/development-update-1-59/)
 
-Si el juego no recibe una pulsación del panel, usa la tecla indicada con el juego enfocado. El panel usa **X** y **Tab** como teclas predeterminadas.
+**Pulsar en el juego** devuelve el foco e indica la tecla. **Enviar desde el panel** usa las pulsaciones de Windows. **Mando Xbox virtual** usa un controlador ViGEmBus instalado en el equipo. Pulsa **Conectar mando** y usa la cruceta para los menús o la palanca para mover el cursor. A se mantiene presionado para las confirmaciones del juego. [ViGEmBus](https://github.com/nefarius/ViGEmBus)
 
-Los accesos **Semillas en el editor** y **Naves en el editor** abren las secciones del guardado donde se pueden editar esos datos.
+La fila **Guardado** abre los editores de semillas, naves, corbetas y carguero. Para personalizar durante la partida usa el taller de corbetas en una estación o el Control de mejoras en el puente del carguero. El Fabricador estelar permite construir naves nuevas con piezas compatibles. [Taller de corbetas](https://www.nomanssky.com/voyagers-update/) · [Personalización de cargueros](https://www.nomanssky.com/endurance-update/) · [Fabricador estelar](https://www.nomanssky.com/orbitals-update/)
 
 ## Respaldos y guardado
 
@@ -46,7 +50,9 @@ Abre la cuenta y la partida del mismo perfil en Auralis. **Recompensas** disting
 
 ## Comparar semillas
 
-**Módulos → Guardar en el banco** registra la familia y la semilla de la mejora instalada. En **Banco de semillas** puedes añadir estadísticas medidas en el juego, sus unidades y si prefieres un valor mayor o menor. El comparador verifica que las dos semillas sean de la misma familia y permite comparar las mediciones que tengan la misma unidad y dirección de mejora.
+**Módulos → Guardar en el banco** registra la familia y la semilla de una mejora instalada. **Guardar todos en el banco** incluye los módulos de los contextos de la partida abierta. **Banco de semillas → Importar lista de semillas** acepta archivos de texto con familias y valores de semilla. La importación conserva la atribución, las notas y la precisión de las estadísticas incluidas. El banco combina las entradas por familia y semilla y conserva las mediciones que ya registraste.
+
+El comparador cruza estadísticas de la misma familia con la misma unidad y preferencia de mejora. Los módulos de una partida aportan su semilla. Puedes añadir sus bonificaciones al banco tras consultarlas en el juego o usar las tablas de Pi.
 
 La fuente **Tablas de Pi** descarga y guarda localmente la tabla pública de la familia seleccionada. Esa referencia incluye datos hasta la versión 6.02. La puntuación comparable resume el conjunto de bonificaciones. Puedes usar el desglose cuando te interese una estadística concreta y registrar las mediciones de tu versión del juego. [Tablas de zencq/Pi](https://github.com/zencq/Pi)
 
@@ -70,7 +76,7 @@ Si un parche cambia la estructura de los guardados, verifica las claves de `app/
 
 ## Desarrollo en Windows
 
-Requiere Node.js 22.12 o posterior. Los comandos de inicio y empaquetado compilan el control de Windows con el compilador de .NET Framework 4.x de 64 bits. Desde el proyecto puedes iniciar la interfaz, verificar el núcleo, ejecutar la prueba de escritorio y generar la carpeta portátil `dist/Auralis NMS-win32-x64`.
+Requiere Node.js 22.12 o posterior y .NET Framework 4.8 de 64 bits. Al compilar por primera vez se obtiene de NuGet la versión fijada del cliente de ViGEm. Desde el proyecto puedes iniciar la interfaz, verificar el núcleo, ejecutar la prueba de escritorio y generar la carpeta portátil `dist/Auralis NMS-win32-x64`.
 
 ```powershell
 npm ci

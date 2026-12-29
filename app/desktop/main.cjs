@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
@@ -8,7 +8,8 @@ const fleet = require('../core/fleet.cjs');
 const mods = require('../core/mods.cjs');
 const modules = require('../core/modules.cjs');
 const { backupFile, backupFiles } = require('../core/backups.cjs');
-const { seedEntry, validateSeedBank, compareObserved } = require('../core/seeds.cjs');
+const { seedEntry, validateSeedBank, mergeSeedEntries, installedSeeds, parseSeedList, compareObserved } = require('../core/seeds.cjs');
+const { hangarContext, fleetEntries, nextFeatured } = require('../core/hangar.cjs');
 const { comparePi, piFamilies, piVersion } = require('../core/pi.cjs');
 const { readBounded, writeFileAtomically, publishCopy } = require('../core/files.cjs');
 const { demo } = require('../core/demo.cjs');
@@ -38,6 +39,8 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
   const catalogFile = path.join(directory, 'catalog.json');
   const recentFile = path.join(directory, 'recent-saves.json');
   const seedFile = path.join(directory, 'semillas.json');
+  const hangarFile = path.join(directory, 'hangar.json');
+  const photos = path.join(directory, 'hangar-fotos');
   const backupRoot = path.join(directory, 'backups');
   const stored = await readBounded(gameConfig, 65536).then((bytes) => JSON.parse(bytes.toString())).catch(() => null);
   const recent = await readBounded(recentFile, 65536).then((bytes) => JSON.parse(bytes.toString())).catch(() => null);
@@ -49,14 +52,22 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
   const startup = await backupFiles(startupFiles, backupRoot);
   const seedBank = await readBounded(seedFile, 8 * 1024 * 1024).then((bytes) => ({ entries: validateSeedBank(JSON.parse(bytes.toString())) }))
     .catch((error) => error.code === 'ENOENT' ? { entries: [] } : { entries: [], error: 'No se pudo leer el banco de semillas local.' });
+  const savedHangar = await readBounded(hangarFile, 65536).then((bytes) => JSON.parse(bytes.toString())).catch(() => ({}));
+  const labels = new Map(Object.entries(savedHangar?.labels ?? {}).filter(([id, name]) => /^[a-f0-9]{24}$/.test(id) && typeof name === 'string' && name.length <= 60));
+  const previewFile = typeof recent?.slot === 'string' ? recent.slot : null;
+  const localSlot = active.size === 1 ? sources.find((file) => /^save\d*\.hg$/i.test(file.name))?.file : null;
+  let preview = previewFile ? await openDocument(previewFile).catch(() => null) : null;
+  if (preview?.kind !== 'slot') preview = localSlot ? await openDocument(localSlot).catch(() => null) : null;
   const state = {
     account: null, slot: null, context: 'base', found: sources, accountSaved: unlockedFor(null),
     recent: { account: recent?.account, slot: recent?.slot }, backup: startup.completed.at(-1) ?? null, backupError: startup.errors[0] ?? '',
-    seeds: seedBank.entries, seedError: seedBank.error, comparison: null,
+    seeds: seedBank.entries, seedError: seedBank.error, comparison: null, featured: null, featuredCount: 0,
     catalog: await loadCatalog(catalogFile, builtin).catch(() => builtin),
     modView: game ? await mods.listMods(game).catch(() => null) : null,
   };
+  let lastFeatured = typeof savedHangar?.last === 'string' ? savedHangar.last : '';
   let busy = false;
+  await loadFeatured(true);
 
   Menu.setApplicationMenu(null);
   const win = new BrowserWindow({
@@ -104,12 +115,40 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
       rewardLists: Object.fromEntries(Object.entries(GROUPS).map(([kind, key]) => [kind, Array.isArray(read(state.account?.settings, key))])),
       ships: player ? fleet.describeShips(player, state.catalog) : [],
       corvettes: player ? fleet.describeCorvettes(player) : [],
+      freighter: player ? fleet.describeFreighter(player) : null,
       frigates: player ? fleet.describeFrigates(player) : [],
       modules: modules.describeModules(state.slot, state.context),
       seeds: state.seeds, seedError: state.seedError, comparison: state.comparison, piFamilies, piVersion,
       mods: state.modView,
+      featured: state.featured, featuredCount: state.featuredCount,
       found: state.found.map(({ name, profile, label, modified }, id) => ({ id, name, profile, label, modified })),
     };
+  }
+
+  function photoFile(id) {
+    return path.join(photos, `${id}.jpg`);
+  }
+
+  async function loadFeatured(advance = false) {
+    const selected = state.slot ?? preview;
+    const entries = fleetEntries(selected, state.slot ? state.context : hangarContext(selected), state.catalog);
+    const previous = state.featured?.id ?? lastFeatured;
+    const entry = !advance && entries.find((item) => item.id === previous) || nextFeatured(entries, previous);
+    state.featuredCount = entries.length;
+    if (!entry) {
+      state.featured = null;
+      return;
+    }
+    const image = await readBounded(photoFile(entry.id), 3 * 1024 * 1024).catch(() => null);
+    state.featured = {
+      ...entry, name: entry.name === entry.family ? labels.get(entry.id) || entry.name : entry.name,
+      photo: image ? `data:image/jpeg;base64,${image.toString('base64')}` : '',
+    };
+    if (!selected?.file || lastFeatured === entry.id) return;
+    await writeFileAtomically(hangarFile, JSON.stringify({ last: entry.id, labels: Object.fromEntries(labels) })).catch((error) => {
+      console.error('No se pudo recordar la nave destacada.', error.code ?? error.message);
+    });
+    lastFeatured = entry.id;
   }
 
   async function chooseFile(title, extensions) {
@@ -150,9 +189,10 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
     state.backupError = '';
     state.recent = paths;
     document.backup = backup;
-    if (document.kind === 'slot') state.context = document.contexts[0].id;
+    if (document.kind === 'slot') state.context = hangarContext(document);
     if (document.kind === 'account') state.accountSaved = unlockedFor(document);
     state[document.kind] = document;
+    if (document.kind === 'slot') await loadFeatured();
     return `Se abrió ${document.filename} con un respaldo de ${backup.count} ${backup.count === 1 ? 'archivo' : 'archivos'}.`;
   }
 
@@ -182,9 +222,31 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
     state.comparison = null;
   }
 
+  async function addSeeds(incoming) {
+    if (!incoming.length) return 'No se encontraron semillas compatibles en esta partida.';
+    const { entries, added, updated } = mergeSeedEntries(state.seeds, incoming);
+    if (!added && !updated) return 'El banco ya contiene esas semillas.';
+    await saveSeeds(entries);
+    return `${added} nuevas y ${updated} actualizadas en el banco de semillas.`;
+  }
+
   const commands = {
     state: () => {},
     'live:open': () => livePanel.showPanel(),
+    'hangar:next': () => loadFeatured(true),
+    'hangar:photo': async () => {
+      if (!state.featured) throw new Error('Selecciona primero una nave en el Hangar.');
+      const file = await chooseFile('Foto de la nave destacada', ['jpg', 'jpeg', 'png', 'webp']);
+      if (!file) return;
+      let image = nativeImage.createFromBuffer(await readBounded(file, 24 * 1024 * 1024));
+      if (image.isEmpty()) throw new Error('No se pudo abrir la foto.');
+      const { width, height } = image.getSize();
+      if (Math.max(width, height) > 1400) image = image.resize(width >= height ? { width: 1400 } : { height: 1400 });
+      await fs.mkdir(photos, { recursive: true });
+      await writeFileAtomically(photoFile(state.featured.id), image.toJPEG(87));
+      await loadFeatured();
+      return 'Foto guardada para la nave destacada.';
+    },
     'discover:local': async () => {
       state.found = await detectProfiles();
       return state.found.length ? 'Se encontraron archivos de guardado.' : 'No hay perfiles en la carpeta habitual de Steam o GOG.';
@@ -201,11 +263,13 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
       if ((state.account?.dirty || state.slot?.dirty) && !await confirm('¿Abrir la demostración?', 'Hay borradores pendientes en el espacio de trabajo.', 'Descartar borradores')) return;
       Object.assign(state, demo(builtin), { context: 'base' });
       state.accountSaved = unlockedFor(state.account);
+      await loadFeatured();
       return 'Demostración cargada.';
     },
-    'context:select': ({ id }) => {
+    'context:select': async ({ id }) => {
       if (!state.slot?.contexts.some((entry) => entry.id === id)) throw new Error('Ese contexto no está disponible.');
       state.context = id;
+      await loadFeatured();
     },
     'save:copy': async ({ kind }) => {
       const document = documentFor(kind);
@@ -248,17 +312,33 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
       const count = unlockRewards(state.account, state.catalog, payload);
       return count ? `${count} ${count === 1 ? 'recompensa añadida' : 'recompensas añadidas'} al borrador de cuenta.` : 'Esas recompensas ya están desbloqueadas.';
     },
-    'ship:update': (payload) => fleet.updateShip(state.slot, state.catalog, { ...payload, context: state.context }) ? 'Nave actualizada en el borrador.' : 'La nave ya tiene esos valores.',
+    'ship:update': async (payload) => {
+      const changed = fleet.updateShip(state.slot, state.catalog, { ...payload, context: state.context });
+      if (changed) await loadFeatured();
+      return changed ? 'Nave actualizada en el borrador.' : 'La nave ya tiene esos valores.';
+    },
+    'freighter:update': async (payload) => {
+      const changed = fleet.updateFreighter(state.slot, { ...payload, context: state.context });
+      if (changed) await loadFeatured();
+      return changed ? 'Carguero actualizado en el borrador.' : 'El carguero ya tiene esos valores.';
+    },
     'module:update': (payload) => modules.updateModule(state.slot, state.context, payload) ? 'Semilla actualizada en el borrador.' : 'El módulo ya tiene esa semilla.',
     'seed:from-module': async ({ key, id }) => {
       const module = modules.findModule(state.slot, state.context, key, id);
-      const entry = seedEntry({ family: module.family, seed: module.seed, label: module.label });
+      const entry = seedEntry({ family: module.family, seed: module.seed, label: module.label.slice(0, 80), sources: [state.slot.demo ? 'Partida de demostración' : 'Módulos de la partida'] });
       if (state.seeds.some((saved) => saved.key === entry.key)) return 'Ya tienes esta combinación de módulo y semilla en el banco.';
       await saveSeeds([...state.seeds, entry]);
       return 'Semilla guardada en el banco.';
     },
+    'seed:from-slot': () => addSeeds(installedSeeds(documentFor('slot'))),
+    'seed:import-text': async () => {
+      const file = await chooseFile('Lista de semillas', ['txt']);
+      if (!file) return;
+      return addSeeds(parseSeedList((await readBounded(file, 512 * 1024)).toString('utf8'), path.basename(file)));
+    },
     'seed:save': async (input) => {
-      const entry = seedEntry(input);
+      const edited = state.seeds.find((saved) => saved.key === input.editKey);
+      const entry = seedEntry({ ...input, sources: edited?.sources });
       const exists = state.seeds.some((saved) => saved.key === entry.key);
       if (exists && input.editKey !== entry.key) throw new Error('Esta semilla ya está en el banco. Selecciónala para actualizar sus datos.');
       if (input.editKey && (!exists || input.editKey !== entry.key)) throw new Error('La semilla seleccionada cambió. Vuelve a seleccionarla.');
@@ -278,9 +358,9 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
       if (source === 'observed') {
         const result = compareObserved(state.seeds.find((item) => item.key === `${type}#${a}`), state.seeds.find((item) => item.key === `${type}#${b}`));
         if (!result) throw new Error('Registra estadísticas para las dos semillas de esta familia.');
-        state.comparison = { ...result, family: type, left: a, right: b, source: 'Observaciones propias' };
+        state.comparison = { ...result, family: type, left: a, right: b, source: 'Estadísticas del banco', method: 'observed' };
       } else {
-        state.comparison = await comparePi(path.join(directory, 'tablas-semillas'), type, a, b);
+        state.comparison = { ...await comparePi(path.join(directory, 'tablas-semillas'), type, a, b), method: 'pi' };
       }
     },
     'frigate:update': (payload) => fleet.updateFrigate(state.slot, { ...payload, context: state.context }) ? 'Fragata actualizada en el borrador.' : 'La fragata ya tiene esos valores.',

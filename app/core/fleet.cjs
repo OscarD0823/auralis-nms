@@ -65,13 +65,48 @@ function checkedName(value) {
 
 function checkedSeed(record, key, value) {
   const existing = list(record, key);
-  if (existing.length < 2 || typeof existing[1] !== 'string' || !/^0x[0-9a-f]{1,16}$/i.test(value)) {
+  if (existing.length < 2 || typeof existing[1] !== 'string' || typeof value !== 'string' || !/^0x[0-9a-f]{1,16}$/i.test(value)) {
     throw new Error('La semilla debe empezar por 0x y tener de 1 a 16 dígitos hexadecimales.');
   }
   if (existing[1].toLowerCase() === value.toLowerCase()) return existing;
   const next = [...existing];
   next[1] = `0x${value.slice(2).toUpperCase()}`;
   return next;
+}
+
+function describeFreighter(player) {
+  const resource = read(player, 'CurrentFreighter');
+  const scene = text(read(resource, 'Filename')).replace(/\\/g, '/').toUpperCase();
+  if (!scene) return null;
+  return {
+    scene,
+    name: text(read(player, 'PlayerFreighterName')),
+    canRename: Boolean(fieldKey(player, 'PlayerFreighterName')),
+    family: scene.includes('PIRATEFREIGHTER') ? 'Carguero pirata' : 'Carguero',
+    grade: text(read(read(read(player, 'FreighterInventory'), 'Class'), 'InventoryClass')),
+    seed: text(list(resource, 'Seed')[1]),
+    homeSeed: text(list(player, 'CurrentFreighterHomeSystemSeed')[1]),
+  };
+}
+
+function updateFreighter(document, { context, name, grade, seed, homeSeed }) {
+  const player = playerContext(document, context);
+  const current = describeFreighter(player);
+  if (!current) throw new Error('Esta partida no tiene un carguero disponible.');
+  const edits = [];
+  if (name != null && name !== current.name) edits.push([player, 'PlayerFreighterName', checkedName(name)]);
+  if (grade != null && grade !== current.grade) {
+    if (!['C', 'B', 'A', 'S'].includes(grade)) throw new Error('Clase de carguero inválida.');
+    const inventoryClass = read(read(player, 'FreighterInventory'), 'Class');
+    edits.push([inventoryClass, 'InventoryClass', grade]);
+  }
+  const resource = read(player, 'CurrentFreighter');
+  if (seed != null && seed !== current.seed) edits.push([resource, 'Seed', checkedSeed(resource, 'Seed', seed)]);
+  if (homeSeed != null && homeSeed !== current.homeSeed) {
+    const key = 'CurrentFreighterHomeSystemSeed';
+    edits.push([player, key, checkedSeed(player, key, homeSeed)]);
+  }
+  return applyEdits(document, edits);
 }
 
 function updateShip(document, catalog, { context, index, name, grade, seed, preset, parts }) {
@@ -245,4 +280,4 @@ function updateFrigate(document, { context, index, name, seed, traits, stats }) 
   return applyEdits(document, edits);
 }
 
-module.exports = { describeShips, describeCorvettes, describeFrigates, updateShip, updateCorvette, updateFrigate, blueprint, importBlueprint };
+module.exports = { describeShips, describeCorvettes, describeFreighter, describeFrigates, updateShip, updateCorvette, updateFreighter, updateFrigate, blueprint, importBlueprint };

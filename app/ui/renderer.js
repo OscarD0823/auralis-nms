@@ -13,7 +13,7 @@ const ui = {
 };
 const routes = {
   home: ['Hangar', 'home'], rewards: ['Recompensas', 'gift'], ships: ['Naves', 'ship'],
-  corvettes: ['Corbetas', 'blocks'], frigates: ['Fragatas', 'fleet'], mods: ['Mods', 'package'], settings: ['Configuración', 'settings'],
+  corvettes: ['Corbetas', 'blocks'], freighter: ['Carguero', 'hangar'], frigates: ['Fragatas', 'fleet'], mods: ['Mods', 'package'], settings: ['Configuración', 'settings'],
   modules: ['Módulos', 'chip'], seeds: ['Banco de semillas', 'seed'],
 };
 const icons = {
@@ -22,6 +22,7 @@ const icons = {
   ship: '<path d="m12 2 4 10 5 5v3l-9-3-9 3v-3l5-5 4-10Z"/><path d="M12 8v4m-2 9 2-2 2 2"/>',
   blocks: '<path d="m12 2 9 5v10l-9 5-9-5V7l9-5Z"/><path d="m3 7 9 5 9-5m-9 5v10M7.5 4.5l9 5"/>',
   fleet: '<path d="m12 3 4 9-4-2-4 2 4-9Zm-7 8 4 9-4-2-4 2 4-9Zm14 0 4 9-4-2-4 2 4-9Z"/>',
+  hangar: '<path d="M5 9 8 5h8l3 4v6l-3 4H8l-3-4zM2 10h3m14 0h3M2 14h3m14 0h3M10 8v8m4-8v8"/>',
   package: '<path d="M4 8 8 3h8l4 5v12H4V8Zm0 0h16m-10 4h4"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1Z"/>',
   folder: '<path d="M3 7V5h7l2 2h8l1 3H7l-4 9h15l3-9M3 19V7"/>',
@@ -51,6 +52,7 @@ const icon = (name, className = '') => `<svg class="icon ${className}" viewBox="
 const payload = (body = {}) => esc(JSON.stringify(body));
 const plain = (id) => id?.replace(/^\^/, '') ?? '';
 const fmtNumber = (value) => new Intl.NumberFormat('es').format(value);
+const fmtStat = new Intl.NumberFormat('es', { maximumFractionDigits: 10 });
 const fmtDate = (value) => new Intl.DateTimeFormat('es', { dateStyle: 'short', timeStyle: 'short' }).format(value);
 
 function button(label, { action, nav, local, data = {}, glyph, css = '', disabled = false, title = '' } = {}) {
@@ -139,8 +141,13 @@ function overview() {
     ['mods', state.mods ? `${installedCount()} instalados` : 'Instalar y desinstalar'],
   ];
   const files = [state.slot, state.account].filter(Boolean);
-  return `<div class="hero"><div class="hero-content"><div class="eyebrow">No Man’s Sky</div><h1>Hangar</h1><p>Tu partida, tu flota y tus mods en un mismo espacio.</p><div class="actions">${button('Abrir guardado', { action: 'open:file', glyph: 'folder', css: 'primary' })}${button(demoLoaded ? 'Ver la flota de ejemplo' : 'Ver demostración', demoLoaded ? { nav: 'ships', css: 'quiet' } : { action: 'open:demo', css: 'quiet' })}</div></div></div>
-    <div class="section-head"><h2>Espacio de trabajo</h2>${button('Ver fragatas', { nav: 'frigates', glyph: 'arrow', css: 'text small' })}</div>
+  const featured = state.featured;
+  const photo = featured?.photo ? `<img class="featured-photo" src="${esc(featured.photo)}" alt="${esc(featured.name)}">` : '';
+  const artwork = featured && !photo ? `<div class="featured-art" aria-hidden="true">${icon(routes[featured.kind][1])}</div>` : '';
+  const caption = featured ? `<div class="featured-caption"><p class="eyebrow">${esc([featured.family, featured.details].filter(Boolean).join(' · '))}</p><h2>${esc(featured.name)}</h2></div>` : '<p>Tu partida, tu flota y tus mods en un mismo espacio.</p>';
+  const controls = featured ? `<div class="featured-tools">${button(featured.photo ? 'Cambiar foto' : 'Añadir foto', { action: 'hangar:photo', glyph: 'upload', css: 'quiet small' })}${state.featuredCount > 1 ? button('Ver otra', { action: 'hangar:next', glyph: 'arrow', css: 'quiet small' }) : ''}</div>` : '';
+  return `<div class="hero${featured ? ' featured' : ''}">${photo}${artwork}<div class="hero-content"><h1>Hangar</h1>${caption}<div class="actions">${button('Abrir guardado', { action: 'open:file', glyph: 'folder', css: 'primary' })}${button(demoLoaded ? 'Ver la flota de ejemplo' : 'Ver demostración', demoLoaded ? { nav: 'ships', css: 'quiet' } : { action: 'open:demo', css: 'quiet' })}</div></div>${controls}</div>
+    <div class="section-head"><h2>Espacio de trabajo</h2><div class="actions">${button('Ver carguero', { nav: 'freighter', glyph: 'hangar', css: 'text small' })}${button('Ver fragatas', { nav: 'frigates', glyph: 'arrow', css: 'text small' })}</div></div>
     <div class="tiles">${cards.map(([id, caption]) => `<button type="button" class="tile" data-nav="${id}">${icon(routes[id][1])}<span class="tile-arrow">${icon('corner')}</span><strong>${routes[id][0]}</strong><small>${esc(caption)}</small></button>`).join('')}</div>
     <div class="section-head"><h2>Archivos</h2>${state.backup ? `<span class="flag ok">${icon('check')}Respaldo de ${state.backup.count} ${state.backup.count === 1 ? 'archivo' : 'archivos'} · ${esc(fmtDate(Date.parse(state.backup.created)))}</span>` : ''}</div>${state.backupError ? `<div class="inline-note">${icon('info')}<span>${esc(state.backupError)}</span></div>` : ''}<div class="panel file-panel"><div class="file-panel-stack">${files.length ? files.map((file) => `<strong title="${esc(file.filename)}">${esc(file.filename)} ${file.dirty ? '<span class="flag pending">· Borrador</span>' : ''}</strong>`).join('') : '<strong>Elige un perfil o abre una copia local</strong><span class="muted">Partidas de PC y cuentas en formato HG o JSON</span>'}</div><div class="actions">${button('Buscar perfiles', { action: 'discover:local', glyph: 'search', css: 'small' })}${button('Elegir carpeta', { action: 'discover:folder', glyph: 'folder', css: 'small quiet' })}${button('Abrir cuenta', { action: 'open:file', data: { purpose: 'account' }, css: 'small quiet' })}</div></div>
     ${state.found.length ? `<div class="panel found-panel"><ul class="data-list">${state.found.map((file) => `<li class="data-row"><div><strong>${esc(file.name)}</strong><small>${esc(file.profile)} · ${esc(file.label)}</small></div><span class="state-dim">${esc(fmtDate(file.modified))}</span>${button('Abrir', { action: 'open:found', data: { id: file.id }, css: 'small' })}</li>`).join('')}</ul></div>` : ''}`;
@@ -193,6 +200,10 @@ function openSlot() {
   return button('Abrir partida', { action: 'open:file', data: { purpose: 'slot' }, glyph: 'folder', css: state.slot ? '' : 'primary' });
 }
 
+function liveButton(label = 'Abrir panel en vivo') {
+  return button(label, { action: 'live:open', glyph: 'live', css: 'quiet' });
+}
+
 function pick(label, meta, selected, group, id, trailing = '') {
   return `<button type="button" class="picker-row" aria-pressed="${selected}" data-ui="${group}" data-payload="${payload({ id })}"><span class="picker-copy"><strong>${esc(label)}</strong><small>${esc(meta)}</small></span>${trailing || icon('chevron')}</button>`;
 }
@@ -204,7 +215,7 @@ function selected(rows, key) {
 }
 
 function ships() {
-  const title = pageHeading('Naves', 'Edita la apariencia de una nave existente, cambia su semilla o reemplaza piezas compatibles.', openSlot());
+  const title = pageHeading('Naves', 'Edita la apariencia de una nave existente, cambia su semilla o reemplaza piezas compatibles.', liveButton() + openSlot());
   const ship = selected(state.ships, 'ship');
   if (!ship) return title + fileStrip('slot') + empty('ship', state.slot ? 'Este guardado no tiene naves disponibles' : 'Abre una partida para ver tus naves', 'El editor usa las naves que aparecen en la ranura seleccionada.', openSlot());
   const compatible = state.catalog.seeds.filter((entry) => entry.scene === ship.scene);
@@ -225,7 +236,7 @@ function partList(corvette, catalog) {
 }
 
 function corvettes() {
-  const title = pageHeading('Corbetas', 'Edita módulos y coordenadas de la corbeta o transfiere su diseño a otra corbeta existente.', openSlot());
+  const title = pageHeading('Corbetas', 'Edita módulos y coordenadas de la corbeta o transfiere su diseño a otra corbeta existente.', liveButton() + openSlot());
   const corvette = selected(state.corvettes, 'corvette');
   if (!corvette) return title + fileStrip('slot') + empty('blocks', state.slot ? 'Aún no hay una corbeta guardada' : 'Abre una partida con corbetas', 'Construye y guarda una corbeta en el juego para editar sus módulos.', openSlot());
   const part = corvette.parts.find((item) => item.id === ui.part) ?? corvette.parts[0];
@@ -237,6 +248,16 @@ function corvettes() {
   return `${title}${fileStrip('slot')}<div class="split"><div class="panel"><div class="panel-header"><h2>Taller</h2><span class="dim">${state.corvettes.length}</span></div><div class="item-picker">${items}</div></div>
     <div class="panel panel-pad"><div class="editor-title"><h2>${esc(corvette.name)}</h2><p class="muted tiny">${corvette.slot === null ? 'Diseño del taller' : `Ranura ${corvette.slot + 1}`} · ${corvette.parts.length} módulos</p></div><div class="actions">${button('Importar plano', { action: 'corvette:import', data: { index: corvette.index }, glyph: 'upload', css: 'small' })}${button('Exportar plano', { action: 'corvette:export', data: { index: corvette.index }, glyph: 'download', css: 'small quiet', disabled: !part })}</div>
     ${part ? `<div class="form-section"><div class="part-search">${search('part-search', 'Buscar una pieza', ui.partSearch)}</div><div class="part-picker item-picker" id="part-list">${partList(corvette, catalog)}</div><form class="part-form" id="part-form"><label class="form-label">Pieza<select class="field" name="part">${compatible.length ? compatible.map((entry) => option(entry.id, `${entry.name} · ${entry.id}`, plain(part.part))).join('') : option(part.part, part.part || 'Pieza sin identificador', part.part)}</select></label>${part.position ? `<div class="form-grid three">${part.position.map((coordinate, axis) => field(['Posición X', 'Posición Y', 'Posición Z'][axis], 'position', coordinate, { type: 'number', extra: 'step="any" min="-100000" max="100000" required' })).join('')}</div>` : ''}<div class="actions"><button class="button primary" type="submit" ${part.part ? '' : 'disabled'}>${icon('check')}Actualizar pieza</button></div></form></div>` : '<div class="form-section muted">El diseño todavía no tiene piezas.</div>'}</div></div>`;
+}
+
+function freighter() {
+  const title = pageHeading('Carguero', 'Consulta el carguero de tu partida y edita su nombre, clase o semillas en el borrador.', liveButton() + openSlot());
+  const freighter = state.freighter;
+  if (!freighter) return title + fileStrip('slot') + empty('hangar', state.slot ? 'Este contexto no tiene carguero' : 'Abre una partida con carguero', 'El carguero se lee del contexto seleccionado.', openSlot());
+  const name = freighter.canRename ? field('Nombre', 'name', freighter.name, { extra: 'maxlength="60" placeholder="Nombre generado por el juego"' }) : '';
+  const grade = freighter.grade ? `<label>Clase<select class="field" name="grade">${['C', 'B', 'A', 'S'].map((value) => option(value, value, freighter.grade)).join('')}</select></label>` : '';
+  const seedField = (label, key) => freighter[key] ? field(label, key, freighter[key], { extra: 'pattern="0[xX][0-9A-Fa-f]{1,16}" required' }) : '';
+  return `${title}${fileStrip('slot')}<div class="panel panel-pad"><form id="freighter-form"><div class="editor-title"><h2>${esc(freighter.name || freighter.family)}</h2><p class="mono dim">${esc(freighter.scene)}</p></div><div class="form-grid">${name}${grade}${seedField('Semilla de apariencia', 'seed')}${seedField('Semilla del sistema de origen', 'homeSeed')}</div><div class="actions form-submit"><button class="button primary" type="submit">${icon('check')}Actualizar borrador</button>${button('Ver tecnologías del carguero', { local: 'freighter-modules', glyph: 'chip', css: 'quiet' })}</div></form></div>`;
 }
 
 function frigates() {
@@ -252,7 +273,8 @@ function frigates() {
 }
 
 function techModules() {
-  const title = pageHeading('Módulos', 'Cambia la semilla de una mejora instalada o guárdala para compararla después.', openSlot());
+  const addAll = button('Guardar todos en el banco', { action: 'seed:from-slot', glyph: 'save', css: 'quiet', disabled: !state.slot });
+  const title = pageHeading('Módulos', 'Cambia la semilla de una mejora instalada o guárdala para compararla después.', liveButton() + addAll + openSlot());
   if (!state.modules.length) return title + fileStrip('slot') + empty('chip', state.slot ? 'Esta partida no tiene módulos procedimentales instalados' : 'Abre una partida para ver sus módulos', 'Las semillas se leen de las ranuras de tecnología de cada equipo.', openSlot());
   const groups = new Map(state.modules.map((item) => [item.group, item.label]));
   if (ui.moduleGroup && !groups.has(ui.moduleGroup)) ui.moduleGroup = '';
@@ -272,8 +294,8 @@ function statInputs(stat = {}) {
 }
 
 function compareResults(result) {
-  if (!result || (result.source === 'Observaciones propias') !== (ui.compare.source === 'observed') || result.family !== ui.compare.family.toUpperCase() || String(result.left) !== ui.compare.left || String(result.right) !== ui.compare.right) return '';
-  const number = (value) => value == null ? '—' : new Intl.NumberFormat('es', { maximumFractionDigits: 3 }).format(value);
+  if (!result || result.method !== ui.compare.source || result.family !== ui.compare.family.toUpperCase() || String(result.left) !== ui.compare.left || String(result.right) !== ui.compare.right) return '';
+  const number = (value) => value == null ? '—' : fmtStat.format(value);
   const phrase = { left: 'A obtiene el mejor resultado', right: 'B obtiene el mejor resultado', tie: 'Empate', mixed: 'Cada semilla destaca en estadísticas distintas' };
   const piPhrase = { left: 'A tiene la mayor puntuación de Pi', right: 'B tiene la mayor puntuación de Pi', tie: 'Empate en la puntuación de Pi' };
   const summary = (result.score ? piPhrase[result.score.winner] : phrase[result.outcome]) ?? 'Resultados de las dos semillas';
@@ -283,8 +305,9 @@ function compareResults(result) {
 }
 
 function seedBank() {
-  const title = pageHeading('Banco de semillas', 'Guarda tus hallazgos y compara estadísticas dentro de una misma familia.', button('Ver módulos instalados', { nav: 'modules', glyph: 'chip', css: 'quiet' }));
+  const title = pageHeading('Banco de semillas', 'Guarda tus hallazgos y compara estadísticas dentro de una misma familia.', button('Importar lista de semillas', { action: 'seed:import-text', glyph: 'upload', css: 'quiet' }) + button('Ver módulos instalados', { nav: 'modules', glyph: 'chip', css: 'quiet' }));
   const selectedEntry = state.seeds.find((entry) => entry.key === ui.seedEntry);
+  const provenance = selectedEntry?.sources?.length ? `<p class="muted tiny">${esc(selectedEntry.sources.join(' · '))}</p>` : '';
   const families = [...new Set(state.seeds.map((entry) => entry.family))].sort();
   const filtered = state.seeds.filter((entry) => !ui.seedFamily || entry.family === ui.seedFamily);
   const listRows = filtered.map((entry) => pick(entry.label || `${entry.family} #${entry.seed}`, `${entry.family} · #${entry.seed}${entry.stats.length ? ` · ${entry.stats.length} estadísticas` : ''}`, entry.key === ui.seedEntry, 'seed-entry', entry.key)).join('');
@@ -293,8 +316,8 @@ function seedBank() {
   const bankOptions = state.seeds.filter((row) => row.family === ui.compare.family.toUpperCase()).map((row) => `<option value="${row.seed}" label="${esc(row.label || row.key)}"></option>`).join('');
   const stats = selectedEntry?.stats.length ? selectedEntry.stats.map(statInputs).join('') : statInputs();
   return `${title}${typeList}${state.seedError ? `<div class="inline-note">${icon('info')}<span>${esc(state.seedError)}</span></div>` : ''}<div class="split"><section class="panel"><div class="panel-header"><h2>Mis semillas</h2>${button('Nueva', { local: 'seed-new', glyph: 'plus', css: 'small quiet' })}</div><div class="bar"><select class="field" id="bank-family" aria-label="Filtrar banco por módulo">${option('', 'Todas las familias', ui.seedFamily)}${families.map((id) => option(id, id, ui.seedFamily)).join('')}</select></div><div class="item-picker">${listRows || '<div class="placeholder-row">Todavía no has guardado semillas aquí.</div>'}</div></section>
-    <div><section class="panel panel-pad"><div class="editor-title"><h2>${selectedEntry ? 'Editar semilla guardada' : 'Registrar semilla'}</h2></div><form id="seed-form"><div class="form-grid">${field('Familia del módulo', 'family', selectedEntry?.family, { readonly: Boolean(selectedEntry), extra: 'list="seed-families" maxlength="64" placeholder="UP_HYPX" required' })}${field('Semilla', 'seed', selectedEntry?.seed, { type: 'number', readonly: Boolean(selectedEntry), extra: 'min="0" max="99999" step="1" required' })}${field('Etiqueta', 'label', selectedEntry?.label, { extra: 'maxlength="80"' })}${field('Versión observada', 'game', selectedEntry?.game, { extra: 'maxlength="16" placeholder="7.16"' })}<label class="span">Notas<textarea class="field" name="notes" rows="2" maxlength="700">${esc(selectedEntry?.notes)}</textarea></label></div><div class="form-section"><div class="seed-stat-heading"><h3>Estadísticas observadas en el juego</h3>${button('Añadir fila', { local: 'seed-metric', glyph: 'plus', css: 'small quiet' })}</div><div id="seed-metrics">${stats}</div></div><div class="form-submit actions"><button class="button primary" type="submit">${icon('save')}Guardar semilla</button>${selectedEntry ? button('Quitar del banco', { action: 'seed:remove', data: { key: selectedEntry.key }, css: 'quiet danger' }) + button('Usar en comparación', { local: 'module-compare', data: { family: selectedEntry.family, seed: selectedEntry.seed }, css: 'quiet' }) : ''}</div></form></section>
-    <section class="panel panel-pad" id="compare-panel"><div class="editor-title"><h2>Comparar dos semillas</h2><p class="muted tiny">Elige una familia y compara con tus mediciones o con las tablas de Pi hasta ${esc(state.piVersion)}.</p></div><form id="compare-form"><datalist id="compare-seeds">${bankOptions}</datalist><div class="form-grid">${field('Familia del módulo', 'family', ui.compare.family, { extra: 'list="seed-families" maxlength="64" placeholder="UP_HYPX" required' })}<label>Fuente<select class="field" name="source">${option('pi', 'Tablas de Pi', ui.compare.source)}${option('observed', 'Mis mediciones', ui.compare.source)}</select></label>${field('Semilla A', 'left', ui.compare.left, { type: 'number', extra: 'list="compare-seeds" min="0" max="99999" step="1" required' })}${field('Semilla B', 'right', ui.compare.right, { type: 'number', extra: 'list="compare-seeds" min="0" max="99999" step="1" required' })}</div><div class="form-submit actions"><button class="button primary" type="submit">${icon('search')}Comparar</button>${button('Datos de Pi', { action: 'resource:open', data: { id: 'pi' }, glyph: 'corner', css: 'text' })}</div></form>${compareResults(state.comparison)}</section></div></div>`;
+    <div><section class="panel panel-pad"><div class="editor-title"><h2>${selectedEntry ? 'Editar semilla guardada' : 'Registrar semilla'}</h2>${provenance}</div><form id="seed-form"><div class="form-grid">${field('Familia del módulo', 'family', selectedEntry?.family, { readonly: Boolean(selectedEntry), extra: 'list="seed-families" maxlength="64" placeholder="UP_HYPX" required' })}${field('Semilla', 'seed', selectedEntry?.seed, { type: 'number', readonly: Boolean(selectedEntry), extra: 'min="0" max="99999" step="1" required' })}${field('Etiqueta', 'label', selectedEntry?.label, { extra: 'maxlength="80"' })}${field('Versión observada', 'game', selectedEntry?.game, { extra: 'maxlength="16" placeholder="7.16"' })}<label class="span">Notas<textarea class="field" name="notes" rows="2" maxlength="700">${esc(selectedEntry?.notes)}</textarea></label></div><div class="form-section"><div class="seed-stat-heading"><h3>Estadísticas registradas</h3>${button('Añadir fila', { local: 'seed-metric', glyph: 'plus', css: 'small quiet' })}</div><div id="seed-metrics">${stats}</div></div><div class="form-submit actions"><button class="button primary" type="submit">${icon('save')}Guardar semilla</button>${selectedEntry ? button('Quitar del banco', { action: 'seed:remove', data: { key: selectedEntry.key }, css: 'quiet danger' }) + button('Usar en comparación', { local: 'module-compare', data: { family: selectedEntry.family, seed: selectedEntry.seed }, css: 'quiet' }) : ''}</div></form></section>
+    <section class="panel panel-pad" id="compare-panel"><div class="editor-title"><h2>Comparar dos semillas</h2><p class="muted tiny">Elige una familia y compara con los datos del banco o las tablas de Pi hasta ${esc(state.piVersion)}.</p></div><form id="compare-form"><datalist id="compare-seeds">${bankOptions}</datalist><div class="form-grid">${field('Familia del módulo', 'family', ui.compare.family, { extra: 'list="seed-families" maxlength="64" placeholder="UP_HYPX" required' })}<label>Fuente<select class="field" name="source">${option('pi', 'Tablas de Pi', ui.compare.source)}${option('observed', 'Datos del banco', ui.compare.source)}</select></label>${field('Semilla A', 'left', ui.compare.left, { type: 'number', extra: 'list="compare-seeds" min="0" max="99999" step="1" required' })}${field('Semilla B', 'right', ui.compare.right, { type: 'number', extra: 'list="compare-seeds" min="0" max="99999" step="1" required' })}</div><div class="form-submit actions"><button class="button primary" type="submit">${icon('search')}Comparar</button>${button('Datos de Pi', { action: 'resource:open', data: { id: 'pi' }, glyph: 'corner', css: 'text' })}</div></form>${compareResults(state.comparison)}</section></div></div>`;
 }
 
 function modHome() {
@@ -314,7 +337,8 @@ function modHome() {
 
 function settings() {
   const catalog = state.catalog;
-  return `${pageHeading('Configuración', 'Catálogo de contenido y archivos locales de Auralis NMS.')}
+  return `${pageHeading('Configuración', 'Panel en vivo, catálogo y archivos locales de Auralis NMS.')}
+  <section class="panel panel-pad controls-card live-settings"><h2>Panel en vivo</h2><p>Abre la superposición encima de la partida. También puedes mostrarla u ocultarla con <kbd>Ctrl + Mayús + F10</kbd>.</p><div class="actions">${button('Abrir panel en vivo', { action: 'live:open', glyph: 'live', css: 'primary' })}</div></section>
   <div class="settings-grid"><div class="panel panel-pad controls-card"><h2>Catálogo del juego</h2><div class="file-strip"><strong>Versión ${esc(catalog.game)}</strong><span class="format">${fmtNumber(catalog.rewards.length)} recompensas</span></div><p>${esc(catalog.origin)}. Importa un catálogo Auralis o una tabla <span class="mono">Rewards.json</span> después de actualizar el juego.</p><form id="catalog-form"><div class="form-grid">${field('Versión para Rewards.json', 'version', catalog.game, { extra: 'placeholder="7.16" pattern="[0-9]{1,2}\\.[0-9]{1,2}(\\.[0-9]{1,2})?" required' })}</div><div class="actions form-submit"><button class="button primary" type="submit">${icon('upload')}Importar catálogo</button>${button('Restaurar catálogo incluido', { action: 'catalog:reset', css: 'quiet', glyph: 'refresh' })}</div></form><div class="actions">${button('Ver parches de Hello Games', { action: 'resource:open', data: { id: 'patches' }, css: 'text', glyph: 'corner' })}</div></div>
   <div class="panel panel-pad controls-card"><h2>Archivos y respaldos</h2><p>Auralis respalda los perfiles recientes y el perfil de Steam único al iniciar. También crea un respaldo al abrir un guardado real o aplicar cambios al archivo.</p>${state.backup ? `<span class="flag ok">${icon('check')}Último respaldo · ${state.backup.count} ${state.backup.count === 1 ? 'archivo' : 'archivos'} · ${esc(fmtDate(Date.parse(state.backup.created)))}</span>` : ''}<div class="actions">${button('Crear respaldo', { action: 'save:backup-now', glyph: 'save' })}${button('Abrir respaldos', { action: 'save:backups', glyph: 'folder', css: 'quiet' })}${button('Twitch y la Anomalía', { action: 'resource:open', data: { id: 'twitch' }, glyph: 'corner', css: 'text' })}</div></div></div>`;
 }
@@ -330,11 +354,11 @@ function renderStatus() {
 function render() {
   const top = ui.route === 'rewards' ? 'account' : state.slot ? 'slot' : 'account';
   toolbar.innerHTML = `${button('En vivo', { action: 'live:open', glyph: 'live', css: 'primary' })}${button('Abrir archivo', { action: 'open:file', glyph: 'folder', css: 'quiet' })}${state[top] ? button('Exportar JSON', { action: 'save:copy', data: { kind: top }, glyph: 'download' }) : ''}`;
-  navigation.innerHTML = [['Editor', ['home', 'rewards', 'ships', 'corvettes', 'frigates', 'modules']], ['Herramientas', ['seeds', 'mods', 'settings']]].map(([title, items]) => `<div class="nav-group"><div class="nav-label">${title}</div>${items.map((id) => `<button type="button" class="nav-item" data-nav="${id}" ${ui.route === id ? 'aria-current="page"' : ''}>${icon(routes[id][1])}${routes[id][0]}</button>`).join('')}</div>`).join('');
+  navigation.innerHTML = [['Editor', ['home', 'rewards', 'ships', 'corvettes', 'freighter', 'frigates', 'modules']], ['Herramientas', ['seeds', 'mods', 'settings']]].map(([title, items]) => `<div class="nav-group"><div class="nav-label">${title}</div>${items.map((id) => `<button type="button" class="nav-item" data-nav="${id}" ${ui.route === id ? 'aria-current="page"' : ''}>${icon(routes[id][1])}${routes[id][0]}</button>`).join('')}</div>`).join('');
   const active = state.slot ?? state.account;
   sidebarBottom.innerHTML = `<div class="profile-card">${icon('file')}<div><strong>${esc(active?.filename ?? 'Perfil local')}</strong><small>${esc(active?.demo ? 'Datos de ejemplo' : active ? active.format : 'Sin archivos abiertos')}</small></div></div>`;
   const scroll = workspace.scrollTop;
-  const views = { home: overview, rewards, ships, corvettes, frigates, modules: techModules, seeds: seedBank, mods: modHome, settings };
+  const views = { home: overview, rewards, ships, corvettes, freighter, frigates, modules: techModules, seeds: seedBank, mods: modHome, settings };
   workspace.innerHTML = `<div class="page">${views[ui.route]()}</div>`;
   workspace.scrollTop = scroll;
   renderStatus();
@@ -366,6 +390,7 @@ document.addEventListener('click', (event) => {
     if (local === 'frigate') ui.frigate = data.id;
     if (local === 'mod-state') ui.modState = data.id;
     if (local === 'module') ui.module = data.id;
+    if (local === 'freighter-modules') { ui.moduleGroup = 'freighter'; ui.module = ''; navigate('modules'); return; }
     if (local === 'seed-entry') ui.seedEntry = data.id;
     if (local === 'seed-new') ui.seedEntry = '';
     if (local === 'seed-metric') {
@@ -419,6 +444,8 @@ document.addEventListener('submit', (event) => {
   if (form.id === 'ship-form') {
     const parts = Object.fromEntries([...data.entries()].filter(([key]) => key.startsWith('part.')).map(([key, value]) => [key.slice(5), value]));
     void run('ship:update', { index: ui.ship, name: data.get('name'), grade: data.get('grade'), seed: data.get('seed'), preset: data.get('preset') || undefined, parts });
+  } else if (form.id === 'freighter-form') {
+    void run('freighter:update', { name: data.get('name'), grade: data.get('grade'), seed: data.get('seed'), homeSeed: data.get('homeSeed') });
   } else if (form.id === 'part-form') {
     const position = data.getAll('position').map(Number);
     void run('corvette:update', { index: ui.corvette, partIndex: ui.part, part: data.get('part'), position: position.length ? position : undefined });

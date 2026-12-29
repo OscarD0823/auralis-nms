@@ -9,6 +9,7 @@ Copyright © 2026 **OscarD0823** para el código y la interfaz de Auralis NMS.
 - El índice de familias y las tablas de bonificaciones de tecnología proceden de zencq/Pi. Los datos publicados tienen licencia CC BY 4.0. Auralis adapta los identificadores de columnas para mostrarlos en español. [Proyecto zencq/Pi](https://github.com/zencq/Pi/tree/7aab9c64ecf3bd5525cd99c3f30853b86b6cbf5e) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - No Man’s Sky, las marcas y el contenido del juego pertenecen a sus respectivos titulares. [Hello Games y el taller de corbetas](https://www.nomanssky.com/voyagers-update/) · [Campañas oficiales de Twitch Drops](https://cloud.nomanssky.com/twitch)
 - Las dependencias conservan sus licencias y avisos. Los avisos de Electron y Chromium se incluyen en la carpeta del ejecutable. [Electron](https://github.com/electron/electron/blob/main/LICENSE) · [lossless-json](https://github.com/josdejong/lossless-json) · [Saxes](https://github.com/lddubeau/saxes) · [yauzl](https://github.com/thejoshwolfe/yauzl) · [hyparquet](https://github.com/hyparam/hyparquet) · [hyparquet-compressors](https://github.com/hyparam/hyparquet-compressors)
+- El modo de mando usa ViGEm.NET y el cliente nativo de ViGEm, de Nefarius y sus contribuyentes. Sus avisos MIT están en `licenses/`. [ViGEm.NET](https://github.com/nefarius/ViGEm.NET) · [ViGEmClient](https://github.com/nefarius/ViGEmClient)
 
 ## Ilustración del hangar
 

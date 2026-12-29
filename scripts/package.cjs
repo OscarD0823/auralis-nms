@@ -8,7 +8,7 @@ async function build() {
   const outputs = await packager({
     dir: folder, name: 'Auralis NMS', out: path.join(folder, 'dist'),
     platform: 'win32', arch: 'x64', asar: true, overwrite: true,
-    extraResource: [controls],
+    extraResource: [...controls, path.join(folder, 'licenses')],
     icon: path.join(folder, 'app/ui/assets/auralis.ico'),
     ignore: /^\/(?:\.cache|\.git(?:attributes|ignore)?|dist|native|tests|scripts)(?:\/|$)/,
     win32metadata: { CompanyName: 'OscarD0823', FileDescription: 'Auralis NMS', ProductName: 'Auralis NMS', InternalName: 'Auralis NMS' },

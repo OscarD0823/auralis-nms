@@ -77,34 +77,16 @@ internal static class GameControls
         string executable = args[0];
         string key = args[1];
         uint virtualKey = ReadKey(key);
-        if (key != "probe" && virtualKey == 0) return 64;
+        if (key != "probe" && key != "focus" && key != "probe-pad" && key != "pad-session" && virtualKey == 0) return 64;
         if (!Path.IsPathRooted(executable) || !File.Exists(executable) ||
             !String.Equals(Path.GetFileName(executable), "NMS.exe", StringComparison.OrdinalIgnoreCase) ||
             !String.Equals(Path.GetFileName(Path.GetDirectoryName(executable)), "Binaries", StringComparison.OrdinalIgnoreCase)) return 64;
-
-        IntPtr target = IntPtr.Zero;
-        uint targetProcess = 0;
-        foreach (Process process in Process.GetProcessesByName("NMS"))
-        {
-            using (process)
-            {
-                try
-                {
-                    if (!String.Equals(process.MainModule.FileName, executable, StringComparison.OrdinalIgnoreCase)) continue;
-                    IntPtr window = process.MainWindowHandle;
-                    uint owner;
-                    if (window != IntPtr.Zero && GetWindowThreadProcessId(window, out owner) != 0 && owner == (uint)process.Id)
-                    {
-                        if (target != IntPtr.Zero) return 14;
-                        target = window;
-                        targetProcess = owner;
-                    }
-                }
-                catch (InvalidOperationException) { }
-                catch (Win32Exception) { }
-            }
-        }
-        if (target == IntPtr.Zero) return 10;
+        if (key == "probe-pad") return XboxControls.Probe();
+        if (key == "pad-session") return XboxControls.Run(() => VerifiedGameInForeground(executable));
+        IntPtr target;
+        uint targetProcess;
+        int found = FindGame(executable, out target, out targetProcess);
+        if (found != 0) return found;
         if (key == "probe") return 0;
 
         uint ownerBeforeFocus;
@@ -117,14 +99,15 @@ internal static class GameControls
             if (GetForegroundWindow() != target) return 11;
             Thread.Sleep(220);
         }
+        if (!IsForeground(target, targetProcess)) return 11;
+        if (key == "focus") return 0;
         foreach (int modifier in Modifiers)
         {
             if ((GetAsyncKeyState(modifier) & 0x8000) != 0) return 13;
         }
 
         ushort scan = (ushort)MapVirtualKey(virtualKey, 0);
-        uint foregroundProcess;
-        if (GetForegroundWindow() != target || GetWindowThreadProcessId(target, out foregroundProcess) == 0 || foregroundProcess != targetProcess) return 11;
+        if (!IsForeground(target, targetProcess)) return 11;
         if (scan == 0 || !SendKey((ushort)virtualKey, scan, 0)) return 12;
         bool released = false;
         try
@@ -137,6 +120,46 @@ internal static class GameControls
             if (!released) released = SendKey((ushort)virtualKey, scan, KeyUp);
         }
         return released ? 0 : 12;
+    }
+
+    private static int FindGame(string executable, out IntPtr target, out uint targetProcess)
+    {
+        target = IntPtr.Zero;
+        targetProcess = 0;
+        foreach (Process process in Process.GetProcessesByName("NMS"))
+        {
+            using (process)
+            {
+                try
+                {
+                    if (!String.Equals(process.MainModule.FileName, executable, StringComparison.OrdinalIgnoreCase)) continue;
+                    IntPtr window = process.MainWindowHandle;
+                    uint owner;
+                    if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out owner) == 0 || owner != (uint)process.Id) continue;
+                    if (target != IntPtr.Zero) return 14;
+                    target = window;
+                    targetProcess = owner;
+                }
+                catch (InvalidOperationException) { }
+                catch (Win32Exception) { }
+            }
+        }
+        return target == IntPtr.Zero ? 10 : 0;
+    }
+
+    private static int VerifiedGameInForeground(string executable)
+    {
+        IntPtr target;
+        uint process;
+        int found = FindGame(executable, out target, out process);
+        if (found != 0) return found;
+        return IsForeground(target, process) ? 0 : 11;
+    }
+
+    private static bool IsForeground(IntPtr window, uint process)
+    {
+        uint owner;
+        return GetForegroundWindow() == window && GetWindowThreadProcessId(window, out owner) != 0 && owner == process;
     }
 
     private static uint ReadKey(string key)

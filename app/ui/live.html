@@ -19,37 +19,83 @@
     <main>
       <div class="connection">
         <p id="game-status" role="status">Buscando el juego…</p>
-        <button id="refresh" type="button">Actualizar</button>
+        <div class="connection-actions">
+          <button id="connect-pad" type="button" hidden>Conectar mando</button>
+          <button id="refresh" type="button">Actualizar</button>
+        </div>
       </div>
+      <label class="input-mode">Controles de juego
+        <select id="input-mode" disabled>
+          <option value="manual">Pulsar en el juego</option>
+          <option value="automatic">Enviar desde el panel</option>
+          <option value="gamepad">Mando Xbox virtual</option>
+        </select>
+      </label>
       <section class="actions" aria-label="Controles del juego">
         <div class="action">
           <button type="button" data-game="recharge" disabled>
             <strong>Recargar equipo</strong>
-            <small>Menú rápido de recarga</small>
+            <small data-description="Menú rápido de recarga">Menú rápido de recarga</small>
           </button>
           <select data-binding="recharge" aria-label="Atajo de recarga en el juego" disabled></select>
+          <kbd class="pad-key" hidden>↓</kbd>
         </div>
         <div class="action">
           <button type="button" data-game="inventory" disabled>
             <strong>Instalar tecnología</strong>
-            <small>Abre el inventario del juego</small>
+            <small data-description="Inventario del juego">Inventario del juego</small>
           </button>
-          <kbd>Tab</kbd>
+          <kbd id="inventory-key">Tab</kbd>
         </div>
         <div class="action">
           <button type="button" data-game="ship" disabled>
             <strong>Invocar o cambiar nave</strong>
-            <small>Usa el menú rápido de tu flota</small>
+            <small data-description="Menú rápido de tu flota">Menú rápido de tu flota</small>
           </button>
           <select data-binding="ship" aria-label="Atajo de nave en el juego" disabled></select>
+          <kbd class="pad-key" hidden>↓</kbd>
+        </div>
+        <div class="action">
+          <button type="button" data-game="freighter" disabled>
+            <strong>Invocar carguero</strong>
+            <small data-description="Menú rápido del carguero">Menú rápido del carguero</small>
+          </button>
+          <select data-binding="freighter" aria-label="Atajo de carguero en el juego" disabled></select>
+          <kbd class="pad-key" hidden>↓</kbd>
         </div>
       </section>
-      <p class="hint">Asigna un atajo en el menú rápido del juego con <kbd>Ctrl</kbd> + número. La tecla <kbd>X</kbd> abre el menú.</p>
-      <p class="hint">Si el juego no responde al botón, pulsa la tecla indicada con el juego enfocado.</p>
-      <div class="editor-links" aria-label="Abrir editor de guardados">
-        <button type="button" data-editor="modules">Semillas en el editor</button>
-        <button type="button" data-editor="ships">Naves en el editor</button>
+      <p class="hint" id="game-hint">El botón vuelve al juego. Pulsa allí la tecla indicada.</p>
+      <p class="hint" id="keyboard-hint">Asigna un atajo en el menú rápido del juego con <kbd>Ctrl</kbd> + número.</p>
+      <div id="pad-surface" hidden>
+        <label class="input-mode pad-mode">Flechas del mando <select id="pad-direction"><option value="dpad">Cruceta</option><option value="stick">Palanca</option></select></label>
+        <div class="pad-buttons" aria-label="Botones del mando virtual">
+          <button type="button" data-pad="left" aria-label="Izquierda">←</button>
+          <button type="button" data-pad="up" aria-label="Arriba">↑</button>
+          <button type="button" data-pad="down" aria-label="Abajo">↓</button>
+          <button type="button" data-pad="right" aria-label="Derecha">→</button>
+          <button type="button" data-pad="a" aria-label="A, mantener para aceptar">A</button>
+          <button type="button" data-pad="b" aria-label="B, volver">B</button>
+          <button type="button" data-pad="x">X</button>
+          <button type="button" data-pad="y">Y</button>
+          <button type="button" data-pad="lb" aria-label="LB, pestaña anterior">LB</button>
+          <button type="button" data-pad="rb" aria-label="RB, pestaña siguiente">RB</button>
+        </div>
       </div>
+      <div class="editor-links" aria-label="Abrir editor de guardados">
+        <span>Guardado</span>
+        <button type="button" data-editor="modules">Semillas</button>
+        <button type="button" data-editor="ships">Naves</button>
+        <button type="button" data-editor="corvettes">Corbetas</button>
+        <button type="button" data-editor="freighter">Carguero</button>
+      </div>
+      <details class="game-guide">
+        <summary>Dónde personalizar en el juego</summary>
+        <ul>
+          <li>Naves nuevas en el Fabricador estelar de la estación.</li>
+          <li>Corbetas existentes en el Taller de corbetas de la estación.</li>
+          <li>Color y motor del carguero en el Control de mejoras del puente.</li>
+        </ul>
+      </details>
     </main>
     <footer id="shortcut" hidden><kbd>Ctrl</kbd> + <kbd>Mayús</kbd> + <kbd>F10</kbd> para mostrar u ocultar</footer>
   </body>

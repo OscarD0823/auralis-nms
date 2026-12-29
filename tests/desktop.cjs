@@ -23,11 +23,18 @@ async function smoke() {
   await fs.writeFile(path.join(directory, 'recent-saves.json'), JSON.stringify({ account: original }));
   await fs.writeFile(zip, zipFixture('Orbit/METADATA/TEST.MBIN', 'datos de prueba'));
   const sent = [];
+  const focused = [];
+  const padEvents = [];
   const win = await createDesktop({
     show: false, discoverLocal: false, ensureGameClosed: async () => {},
     liveControls: {
       probe: async (root) => ({ ready: root === game, message: root === game ? 'Juego de prueba abierto' : 'Sin juego' }),
+      probePad: async (root) => root === game,
+      focus: async (root) => { focused.push(root); },
       send: async (root, key) => { sent.push({ root, key }); },
+      pressPad: async (root, key) => { padEvents.push({ root, key }); },
+      connectPad: async () => {},
+      stopPad: () => {},
     },
   });
   dialog.showSaveDialog = async () => ({ canceled: false, filePath: copy });
@@ -69,6 +76,12 @@ async function smoke() {
     await click('nav [data-nav="home"]');
     await click('[data-action="open:demo"]');
     await has('hangar-demostración.json');
+    await has('Correo de Cobre');
+    await click('[data-action="hangar:next"]');
+    await has('Vigía de Ámbar');
+    await click('nav [data-nav="freighter"]');
+    await evaluate('document.querySelector("#freighter-form [name=name]").value = "Carguero de prueba"; document.querySelector("#freighter-form").requestSubmit()');
+    await has('Carguero actualizado en el borrador.');
     await click('nav [data-nav="rewards"]');
     await has('1 de 435 desbloqueadas');
     await click('[data-action="reward:unlock"].primary');
@@ -97,6 +110,8 @@ async function smoke() {
     await click('[data-action="seed:from-module"]');
     await has('Semilla guardada en el banco.');
     assert.equal(JSON.parse(await fs.readFile(path.join(directory, 'semillas.json'), 'utf8')).entries[0].key, 'UP_JETX#400');
+    await click('[data-action="seed:from-slot"]');
+    await has('3 nuevas y 0 actualizadas');
     await click('nav [data-nav="seeds"]');
     for (const [seed, value] of [[45, 210], [46, 195]]) {
       await click('[data-ui="seed-new"]');
@@ -133,7 +148,8 @@ async function smoke() {
     await click('[data-action="mods:move"]');
     await has('Aquí podrás recuperar los mods desinstalados');
 
-    await click('[data-action="live:open"]');
+    await click('nav [data-nav="settings"]');
+    await click('main [data-action="live:open"]');
     await until('!document.querySelector("main").hasAttribute("aria-busy")');
     const panel = BrowserWindow.getAllWindows().find((window) => window.webContents.getURL().endsWith('/live.html'));
     assert.ok(panel?.isAlwaysOnTop());
@@ -143,21 +159,43 @@ async function smoke() {
     });
     await until('document.querySelector("#game-status").dataset.state === "ready"', live);
     assert.equal(await live('Boolean(window.require || window.auralis)'), false);
-    if (panel.getContentSize()[1] >= 450) assert.equal(await live('document.documentElement.scrollHeight <= window.innerHeight'), true);
+    if (panel.getContentSize()[1] >= 520) assert.equal(await live('document.documentElement.scrollHeight <= window.innerHeight'), true);
     assert.ok((await live('window.auralisLive.call("game", { action: "Escape" })')).error);
     assert.deepEqual(sent, []);
+    await live('document.querySelector("[data-game=inventory]").click()');
+    await until('!document.querySelector("[data-game]").disabled', live);
+    assert.deepEqual(focused, [game]);
+    assert.deepEqual(sent, []);
+    await live(`{
+      const mode = document.querySelector('#input-mode');
+      mode.value = 'automatic';
+      mode.dispatchEvent(new Event('change'));
+    }`);
+    await until('!document.querySelector("[data-game]").disabled', live);
     await live(`{
       const select = document.querySelector('[data-binding="recharge"]');
       select.value = '0';
       select.dispatchEvent(new Event('change'));
     }`);
     await until('!document.querySelector("[data-game]").disabled', live);
-    assert.deepEqual(JSON.parse(await fs.readFile(path.join(directory, 'live-controls.json'), 'utf8')), { recharge: '0', ship: '' });
-    for (const action of ['recharge', 'inventory', 'ship']) {
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(directory, 'live-controls.json'), 'utf8')), { recharge: '0', ship: '', freighter: '', input: 'automatic' });
+    for (const action of ['recharge', 'inventory', 'ship', 'freighter']) {
       await live(`document.querySelector('[data-game="${action}"]').click()`);
       await until('!document.querySelector("[data-game]").disabled', live);
     }
-    assert.deepEqual(sent, [{ root: game, key: '0' }, { root: game, key: 'TAB' }, { root: game, key: 'X' }]);
+    assert.deepEqual(sent, [{ root: game, key: '0' }, { root: game, key: 'TAB' }, { root: game, key: 'X' }, { root: game, key: 'X' }]);
+    await live(`{
+      const mode = document.querySelector('#input-mode');
+      mode.value = 'gamepad';
+      mode.dispatchEvent(new Event('change'));
+    }`);
+    await until('!document.querySelector("[data-pad=rb]").disabled', live);
+    if (panel.getContentSize()[1] >= 609) assert.equal(await live('document.documentElement.scrollHeight <= window.innerHeight'), true);
+    await live('document.querySelector("[data-game=inventory]").click()');
+    await until('!document.querySelector("[data-pad=rb]").disabled', live);
+    await live('document.querySelector("[data-pad=rb]").click()');
+    await until('!document.querySelector("[data-pad=rb]").disabled', live);
+    assert.deepEqual(padEvents, [{ root: game, key: 'view' }, { root: game, key: 'rb' }]);
     await live('document.querySelector("[data-editor=modules]").click()');
     await has('UP_JETX');
     assert.deepEqual(failures, []);
