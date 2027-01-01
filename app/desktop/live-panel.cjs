@@ -9,6 +9,7 @@ const accelerator = 'Control+Shift+F10';
 const padKeys = {
   quick: 'F1', view: 'F2', left: 'F3', up: 'F4', down: 'F5', right: 'F6',
   a: 'F7', b: 'F8', x: 'F9', rb: 'F11', mode: 'F12',
+  'a-hold': 'Alt+F7',
 };
 const padAccelerator = (key) => `Control+Shift+${key}`;
 const panelHeight = (input) => input === 'gamepad' ? 640 : 551;

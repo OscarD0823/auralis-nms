@@ -15,10 +15,11 @@ const MESSAGES = {
   15: 'No se pudo conectar con ViGEmBus. Puedes volver a los controles del juego con el teclado.',
 };
 const PAD_BUTTONS = new Set([
-  'view', 'a', 'b', 'x', 'y', 'lb', 'rb',
+  'view', 'a', 'a-hold', 'b', 'x', 'y', 'lb', 'rb',
   'up', 'down', 'left', 'right',
   'stick-up', 'stick-down', 'stick-left', 'stick-right',
   'walk-up', 'walk-down', 'walk-left', 'walk-right',
+  'fine-up', 'fine-down', 'fine-left', 'fine-right',
   'right-stick-up', 'right-stick-down', 'right-stick-left', 'right-stick-right',
 ]);
 

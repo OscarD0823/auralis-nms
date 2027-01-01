@@ -15,6 +15,7 @@ internal static class XboxControls
         { "pad-left", Xbox360Button.Left },
         { "pad-right", Xbox360Button.Right },
         { "pad-a", Xbox360Button.A },
+        { "pad-a-hold", Xbox360Button.A },
         { "pad-b", Xbox360Button.B },
         { "pad-x", Xbox360Button.X },
         { "pad-y", Xbox360Button.Y },
@@ -27,6 +28,10 @@ internal static class XboxControls
         { "pad-stick-down", -24000 }, { "pad-stick-up", 24000 },
         { "pad-right-stick-left", -24000 }, { "pad-right-stick-right", 24000 },
         { "pad-right-stick-down", -24000 }, { "pad-right-stick-up", 24000 },
+    };
+    private static readonly Dictionary<string, int> ButtonDurations = new Dictionary<string, int>(StringComparer.Ordinal)
+    {
+        { "pad-a", 1550 }, { "pad-a-hold", 3000 }, { "pad-x", 850 },
     };
 
     internal static int Probe()
@@ -64,8 +69,19 @@ internal static class XboxControls
 
     private static int Press(IXbox360Controller controller, string key, Func<int> checkForeground)
     {
-        bool walking = key.StartsWith("pad-walk-", StringComparison.Ordinal);
-        if (walking) key = "pad-stick-" + key.Substring("pad-walk-".Length);
+        int stickDuration = 260;
+        const string walkPrefix = "pad-walk-";
+        const string finePrefix = "pad-fine-";
+        if (key.StartsWith(walkPrefix, StringComparison.Ordinal))
+        {
+            key = "pad-stick-" + key.Substring(walkPrefix.Length);
+            stickDuration = 1600;
+        }
+        else if (key.StartsWith(finePrefix, StringComparison.Ordinal))
+        {
+            key = "pad-stick-" + key.Substring(finePrefix.Length);
+            stickDuration = 65;
+        }
         Xbox360Button button;
         short position = 0;
         bool isButton = Buttons.TryGetValue(key, out button);
@@ -80,13 +96,13 @@ internal static class XboxControls
                 ? (horizontal ? Xbox360Axis.RightThumbX : Xbox360Axis.RightThumbY)
                 : (horizontal ? Xbox360Axis.LeftThumbX : Xbox360Axis.LeftThumbY);
             controller.SetAxisValue(axis, position);
-            try { Thread.Sleep(walking ? 1600 : 260); }
+            try { Thread.Sleep(stickDuration); }
             finally { controller.SetAxisValue(axis, 0); }
             return 0;
         }
         controller.SetButtonState(button, true);
-        int duration = key == "pad-a" ? 1550 : key == "pad-x" ? 850 : 145;
-        try { Thread.Sleep(duration); }
+        int duration;
+        try { Thread.Sleep(ButtonDurations.TryGetValue(key, out duration) ? duration : 145); }
         finally { controller.SetButtonState(button, false); }
         return 0;
     }

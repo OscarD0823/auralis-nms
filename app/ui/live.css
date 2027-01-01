@@ -50,9 +50,11 @@ kbd { padding: 1px 4px; }
 .pad-mode [role='group'] { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 .pad-mode button { border: 1px solid var(--border); border-radius: 5px; background: #211c18; padding: 3px 6px; }
 .pad-mode button:hover, .pad-mode button[aria-pressed='true'] { border-color: #96684a; color: var(--accent); }
-.pad-buttons { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.pad-buttons { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
 .pad-buttons button { min-height: 25px; padding: 2px 4px; font-size: 11px; border: 1px solid var(--border); border-radius: 5px; background: #2a231d; color: var(--accent); }
+.pad-buttons [data-pad='a-hold'] { padding-inline: 2px; }
 .pad-buttons span:not(:empty), #mode-key:not(:empty) { margin-left: 5px; color: var(--muted); font-size: 9px; }
+.pad-buttons [data-pad='a-hold'] span:not(:empty) { display: block; margin-left: 0; }
 .pad-buttons button:hover:not(:disabled) { border-color: #96684a; background: #37291f; }
 [hidden] { display: none !important; }
 

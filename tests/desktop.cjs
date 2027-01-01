@@ -220,11 +220,20 @@ async function smoke() {
     assert.equal(await live('document.querySelector("[data-pad-mode=right-stick]").getAttribute("aria-pressed")'), 'true');
     await live('document.querySelector("[data-pad=down]").click()');
     await until('!document.querySelector("[data-pad=rb]").disabled', live);
+    await live('document.querySelector("[data-pad-mode=fine]").click()');
+    panel.webContents.send('auralis:live-hotkey', 'up');
+    await until('document.querySelector("#game-status").textContent === "Mando de prueba fine-up"', live);
+    await live('document.querySelector("[data-pad=a-hold]").click()');
+    await until('document.querySelector("#game-status").textContent === "Mando de prueba a-hold"', live);
     panel.webContents.send('auralis:live-hotkey', 'a');
     await until('document.querySelector("#game-status").textContent === "Mando de prueba a"', live);
+    panel.webContents.send('auralis:live-hotkey', 'a-hold');
+    await until('document.querySelector("#game-status").textContent === "Mando de prueba a-hold"', live);
     assert.deepEqual(padEvents, [
       { root: game, key: 'view', focus: true }, { root: game, key: 'rb', focus: true },
-      { root: game, key: 'right-stick-down', focus: true }, { root: game, key: 'a', focus: false },
+      { root: game, key: 'right-stick-down', focus: true }, { root: game, key: 'fine-up', focus: false },
+      { root: game, key: 'a-hold', focus: true }, { root: game, key: 'a', focus: false },
+      { root: game, key: 'a-hold', focus: false },
     ]);
     await live('document.querySelector("[data-editor=modules]").click()');
     await has('UP_JETX');
