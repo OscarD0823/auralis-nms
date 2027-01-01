@@ -2,7 +2,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 
-const MAX_DOCUMENT_BYTES = 64 * 1024 * 1024;
+const { MAX_DOCUMENT_BYTES } = require('./save-data.cjs');
 
 async function readBounded(file, limit = MAX_DOCUMENT_BYTES) {
   const handle = await fs.open(file, 'r');

@@ -1,9 +1,9 @@
-const { readBounded } = require('./files.cjs');
-const { list, read } = require('./save.cjs');
+const { list, read } = require('./save-data.cjs');
 
 const ID = /^\^?[A-Z0-9_]{1,64}$/;
 const GAME_VERSION = /^\d{1,2}\.\d{1,2}(?:\.\d{1,2})?$/;
 const GROUPS = { twitch: 'UnlockedTwitchRewards', expedition: 'UnlockedSeasonRewards' };
+const MAX_CATALOG_BYTES = 8 * 1024 * 1024;
 
 function plainId(value) {
   return typeof value === 'string' ? value.replace(/^\^/, '') : '';
@@ -88,13 +88,12 @@ function normaliseCatalog(source) {
   return next;
 }
 
-async function loadCatalog(file, current, version) {
+function parseCatalog(source, current, version) {
   let contents;
   try {
-    contents = JSON.parse((await readBounded(file, 8 * 1024 * 1024)).toString('utf8').replace(/^\uFEFF/, ''));
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error('No se pudo leer el catálogo como JSON.');
-    throw error;
+    contents = JSON.parse(source.replace(/^\uFEFF/, ''));
+  } catch {
+    throw new Error('No se pudo leer el catálogo como JSON.');
   }
   if (Array.isArray(contents)) {
     contents = { ...current, game: gameVersion(version), origin: 'Tabla Rewards.json importada', rewards: convertRewards(contents) };
@@ -129,4 +128,4 @@ function unlockRewards(account, catalog, { kind, id, expedition }) {
   return additions.length;
 }
 
-module.exports = { convertRewards, normaliseCatalog, loadCatalog, rewardStatus, unlockRewards, gameVersion, plainId, identifier, GROUPS };
+module.exports = { convertRewards, normaliseCatalog, parseCatalog, rewardStatus, unlockRewards, gameVersion, plainId, identifier, GROUPS, MAX_CATALOG_BYTES };

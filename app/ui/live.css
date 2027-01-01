@@ -47,7 +47,7 @@ kbd { padding: 1px 4px; }
 .action > kbd, .action select { padding: 5px 6px; text-align: center; }
 .action select { width: 100%; }
 .pad-mode { margin: 7px 0 5px; }
-.pad-mode [role='group'] { display: flex; gap: 4px; }
+.pad-mode [role='group'] { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 .pad-mode button { border: 1px solid var(--border); border-radius: 5px; background: #211c18; padding: 3px 6px; }
 .pad-mode button:hover, .pad-mode button[aria-pressed='true'] { border-color: #96684a; color: var(--accent); }
 .pad-buttons { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }

@@ -6,17 +6,23 @@ const navigation = document.querySelector('#navigation');
 const sidebarBottom = document.querySelector('#sidebar-bottom');
 const statusbar = document.querySelector('#status');
 const notice = document.querySelector('#notice');
+const web = window.auralis.web === true;
+document.body.classList.toggle('web-edition', web);
 const ui = {
   route: 'home', reward: 'twitch', expedition: '', rewardSearch: '', page: 0,
   ship: null, rareDesign: '', corvette: null, part: null, partSearch: '', frigate: null, modState: 'installed',
   settlement: null, inventory: '', techGroup: 'Nave', techSearch: '',
-  moduleGroup: '', module: '', seedEntry: '', seedFamily: '', compare: { family: '', left: '', right: '', source: 'pi' },
+  moduleGroup: '', module: '', moduleSearch: '', seedEntry: '', seedFamily: '', compare: { family: '', left: '', right: '', source: web ? 'observed' : 'pi' },
 };
 const routes = {
   home: ['Hangar', 'home'], rewards: ['Recompensas', 'gift'], ships: ['Naves', 'ship'],
   corvettes: ['Corbetas', 'blocks'], freighter: ['Carguero', 'hangar'], frigates: ['Fragatas', 'fleet'], mods: ['Mods', 'package'], settings: ['Configuración', 'settings'],
   modules: ['Módulos', 'chip'], technology: ['Tecnologías', 'chip'], settlements: ['Asentamientos', 'home'], seeds: ['Banco de semillas', 'seed'],
 };
+const sections = [
+  ['Editor', ['home', 'rewards', 'ships', 'corvettes', 'freighter', 'frigates', 'settlements', 'technology', 'modules']],
+  ['Herramientas', web ? ['seeds', 'settings'] : ['seeds', 'mods', 'settings']],
+];
 const icons = {
   home: '<path d="m3 10 9-7 9 7v10H3z"/><path d="M8 20v-7h8v7"/>',
   gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8H8a2.5 2.5 0 1 1 2.5-2.5L12 8Zm0 0h4a2.5 2.5 0 1 0-2.5-2.5L12 8Z"/>',
@@ -52,9 +58,9 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&':
 const icon = (name, className = '') => `<svg class="icon ${className}" viewBox="0 0 24 24" aria-hidden="true">${icons[name] ?? ''}</svg>`;
 const payload = (body = {}) => esc(JSON.stringify(body));
 const plain = (id) => id?.replace(/^\^/, '') ?? '';
-const fmtNumber = (value) => new Intl.NumberFormat('es').format(value);
+const fmtNumber = new Intl.NumberFormat('es').format;
 const fmtStat = new Intl.NumberFormat('es', { maximumFractionDigits: 10 });
-const fmtDate = (value) => new Intl.DateTimeFormat('es', { dateStyle: 'short', timeStyle: 'short' }).format(value);
+const fmtDate = new Intl.DateTimeFormat('es', { dateStyle: 'short', timeStyle: 'short' }).format;
 
 function button(label, { action, nav, local, data = {}, glyph, css = '', disabled = false, title = '' } = {}) {
   const target = action ? `data-action="${action}"` : nav ? `data-nav="${nav}"` : local ? `data-ui="${local}"` : '';
@@ -105,6 +111,7 @@ function empty(glyph, title, caption, actions = '') {
 function saveButtons(kind) {
   const file = state[kind];
   if (!file) return '';
+  if (web) return button('Descargar JSON', { action: 'save:copy', data: { kind }, glyph: 'download', css: 'primary' });
   return `${button('Guardar copia JSON', { action: 'save:copy', data: { kind }, glyph: 'download', css: file.writable ? '' : 'primary' })}${file.writable ? button('Aplicar al archivo', { action: 'save:apply', data: { kind }, glyph: 'save', css: 'primary', disabled: !file.dirty && !file.pendingApply }) : ''}`;
 }
 
@@ -139,7 +146,7 @@ function overview() {
     ['rewards', `${fmtNumber(twitch)} drops · ${fmtNumber(expeditions)} expediciones`],
     ['ships', state.slot ? `${state.ships.length} en la partida` : 'Semillas y piezas de fabricación'],
     ['modules', state.slot ? `${state.modules.length} mejoras procedimentales` : 'Semillas de tecnologías instaladas'],
-    ['mods', state.mods ? `${installedCount()} instalados` : 'Instalar y desinstalar'],
+    web ? ['technology', 'Planos y ranuras supercargadas'] : ['mods', state.mods ? `${installedCount()} instalados` : 'Instalar y desinstalar'],
   ];
   const files = [state.slot, state.account].filter(Boolean);
   const featured = state.featured;
@@ -148,13 +155,14 @@ function overview() {
   const artwork = featured && !photo ? `<div class="featured-art" aria-hidden="true">${icon(routes[featured.kind][1])}</div>` : '';
   const details = [featured?.family, featured?.details, featured?.archived ? 'Archivada' : featured?.active ? 'Nave activa' : ''];
   const source = origin ? `<p class="featured-source" title="${esc(origin.label)}">${esc(origin.profile)} · ${esc(origin.name)} · ${esc(fmtDate(origin.modified))}</p>` : '';
-  const caption = featured ? `<div class="featured-caption"><p class="eyebrow">${esc(details.filter(Boolean).join(' · '))}</p><h2>${esc(featured.name)}</h2>${source}</div>` : '<p>Tu partida, tu flota y tus mods en un mismo espacio.</p>';
-  const controls = featured ? `<div class="featured-tools">${origin ? button('Actualizar del juego', { action: 'hangar:refresh', glyph: 'refresh', css: 'quiet small' }) : ''}${button(featured.photo ? 'Cambiar foto' : 'Añadir foto', { action: 'hangar:photo', glyph: 'upload', css: 'quiet small' })}${state.featuredCount > 1 ? button('Ver otra', { action: 'hangar:next', glyph: 'arrow', css: 'quiet small' }) : ''}</div>` : '';
+  const caption = featured ? `<div class="featured-caption"><p class="eyebrow">${esc(details.filter(Boolean).join(' · '))}</p><h2>${esc(featured.name)}</h2>${source}</div>` : `<p>${web ? 'Elige un guardado HG o JSON y edítalo aquí. El archivo se procesa en tu equipo.' : 'Tu partida, tu flota y tus mods en un mismo espacio.'}</p>`;
+  const controls = featured ? `<div class="featured-tools">${origin ? button('Actualizar del juego', { action: 'hangar:refresh', glyph: 'refresh', css: 'quiet small' }) : ''}${web ? '' : button(featured.photo ? 'Cambiar foto' : 'Añadir foto', { action: 'hangar:photo', glyph: 'upload', css: 'quiet small' })}${state.featuredCount > 1 ? button('Ver otra', { action: 'hangar:next', glyph: 'arrow', css: 'quiet small' }) : ''}</div>` : '';
   const open = origin ? button('Abrir perfil del juego', { action: 'hangar:open-profile', glyph: 'folder', css: 'primary' }) : button('Abrir guardado', { action: 'open:file', glyph: 'folder', css: 'primary' });
   return `<div class="hero${featured ? ' featured' : ''}">${photo}${artwork}<div class="hero-content"><h1>Hangar</h1>${caption}<div class="actions">${open}${button(demoLoaded ? 'Ver la flota de ejemplo' : 'Ver demostración', demoLoaded ? { nav: 'ships', css: 'quiet' } : { action: 'open:demo', css: 'quiet' })}</div></div>${controls}</div>
     <div class="section-head"><h2>Espacio de trabajo</h2><div class="actions">${button('Ver carguero', { nav: 'freighter', glyph: 'hangar', css: 'text small' })}${button('Ver fragatas', { nav: 'frigates', glyph: 'arrow', css: 'text small' })}</div></div>
     <div class="tiles">${cards.map(([id, caption]) => `<button type="button" class="tile" data-nav="${id}">${icon(routes[id][1])}<span class="tile-arrow">${icon('corner')}</span><strong>${routes[id][0]}</strong><small>${esc(caption)}</small></button>`).join('')}</div>
-    <div class="section-head"><h2>Archivos</h2>${state.backup ? `<span class="flag ok">${icon('check')}Respaldo de ${state.backup.count} ${state.backup.count === 1 ? 'archivo' : 'archivos'} · ${esc(fmtDate(Date.parse(state.backup.created)))}</span>` : ''}</div>${state.backupError ? `<div class="inline-note">${icon('info')}<span>${esc(state.backupError)}</span></div>` : ''}<div class="panel file-panel"><div class="file-panel-stack">${files.length ? files.map((file) => `<strong title="${esc(file.filename)}">${esc(file.filename)} ${file.dirty ? '<span class="flag pending">· Borrador</span>' : ''}</strong>`).join('') : '<strong>Elige un perfil o abre una copia local</strong><span class="muted">Partidas de PC y cuentas en formato HG o JSON</span>'}</div><div class="actions">${button('Buscar perfiles', { action: 'discover:local', glyph: 'search', css: 'small' })}${button('Elegir carpeta', { action: 'discover:folder', glyph: 'folder', css: 'small quiet' })}${button('Abrir cuenta', { action: 'open:file', data: { purpose: 'account' }, css: 'small quiet' })}</div></div>
+    <div class="section-head"><h2>Archivos</h2>${state.backup ? `<span class="flag ok">${icon('check')}Respaldo de ${state.backup.count} ${state.backup.count === 1 ? 'archivo' : 'archivos'} · ${esc(fmtDate(Date.parse(state.backup.created)))}</span>` : ''}</div>${state.backupError ? `<div class="inline-note">${icon('info')}<span>${esc(state.backupError)}</span></div>` : ''}<div class="panel file-panel${web ? ' local-drop' : ''}"><div class="file-panel-stack">${files.length ? files.map((file) => `<strong title="${esc(file.filename)}">${esc(file.filename)} ${file.dirty ? '<span class="flag pending">· Borrador</span>' : ''}</strong>`).join('') : web ? '<strong>Arrastra tus archivos aquí</strong><span class="muted">Una partida y su cuenta, en formato HG o JSON</span>' : '<strong>Elige un perfil o abre una copia local</strong><span class="muted">Partidas de PC y cuentas en formato HG o JSON</span>'}</div><div class="actions">${web ? button('Abrir partida', { action: 'open:file', data: { purpose: 'slot' }, css: 'small' }) : button('Buscar perfiles', { action: 'discover:local', glyph: 'search', css: 'small' }) + button('Elegir carpeta', { action: 'discover:folder', glyph: 'folder', css: 'small quiet' })}${button('Abrir cuenta', { action: 'open:file', data: { purpose: 'account' }, css: 'small quiet' })}</div></div>
+    ${web && files.some((file) => !file.demo) ? `<div class="actions file-originals">${['slot', 'account'].filter((kind) => state[kind] && !state[kind].demo).map((kind) => button(kind === 'slot' ? 'Descargar partida original' : 'Descargar cuenta original', { action: 'save:original', data: { kind }, glyph: 'download', css: 'small quiet' })).join('')}</div>` : ''}
     ${state.found.length ? `<div class="panel found-panel"><ul class="data-list">${state.found.map((file) => `<li class="data-row"><div><strong>${esc(file.name)}</strong><small>${esc(file.profile)} · ${esc(file.label)}</small></div><span class="state-dim">${esc(fmtDate(file.modified))}</span>${button('Abrir', { action: 'open:found', data: { id: file.id }, css: 'small' })}</li>`).join('')}</ul></div>` : ''}`;
 }
 
@@ -202,11 +210,11 @@ function rewardResults() {
 }
 
 function openSlot() {
-  return button('Abrir partida', { action: 'open:file', data: { purpose: 'slot' }, glyph: 'folder', css: state.slot ? '' : 'primary' });
+  return state.slot ? '' : button('Abrir partida', { action: 'open:file', data: { purpose: 'slot' }, glyph: 'folder', css: 'primary' });
 }
 
 function liveButton(label = 'Abrir panel en vivo') {
-  return button(label, { action: 'live:open', glyph: 'live', css: 'quiet' });
+  return web ? '' : button(label, { action: 'live:open', glyph: 'live', css: 'quiet' });
 }
 
 function pick(label, meta, selected, group, id, trailing = '') {
@@ -379,6 +387,14 @@ function technologies() {
     <div id="blueprint-results" class="blueprint-results">${blueprintResults()}</div></section>`;
 }
 
+function modulePicker() {
+  const searchTerm = ui.moduleSearch.trim().toLowerCase();
+  const rows = state.modules.filter((item) => (!ui.moduleGroup || ui.moduleGroup === item.group) &&
+    (!searchTerm || `${item.family} ${item.label} #${item.seed}`.toLowerCase().includes(searchTerm)));
+  return rows.map((item) => pick(item.family, `${item.label} · #${item.seed}`, item.key === ui.module, 'module', item.key)).join('') ||
+    '<div class="placeholder-row">No hay módulos que coincidan.</div>';
+}
+
 function techModules() {
   const addAll = button('Guardar todos en el banco', { action: 'seed:from-slot', glyph: 'save', css: 'quiet', disabled: !state.slot });
   const title = pageHeading('Módulos', 'Cambia la semilla de una mejora instalada o guárdala para compararla después.', liveButton() + addAll + openSlot());
@@ -390,9 +406,8 @@ function techModules() {
   ui.module = module.key;
   const saved = state.seeds.filter((item) => item.family === module.family);
   const slot = module.x === null || module.y === null ? '' : ` · Ranura ${module.x + 1}, ${module.y + 1}`;
-  const picker = items.map((item) => pick(item.family, `${item.label} · #${item.seed}`, item.key === module.key, 'module', item.key)).join('');
   const status = state.slot?.paired ? `<div class="inline-note">${icon('info')}<span>Esta partida tiene metadatos asociados. Las semillas editadas aquí se guardan en una copia JSON.</span></div>` : '';
-  return `${title}${fileStrip('slot')}${status}<div class="split"><section class="panel"><div class="panel-header"><h2>Tecnología</h2><span class="dim">${items.length}</span></div><div class="bar"><select class="field" id="module-group" aria-label="Equipo">${option('', 'Todos los equipos', ui.moduleGroup)}${[...groups].map(([id, name]) => option(id, name, ui.moduleGroup)).join('')}</select></div><div class="item-picker">${picker}</div></section>
+  return `${title}${fileStrip('slot')}${status}<div class="split"><section class="panel"><div class="panel-header"><h2>Tecnología</h2><span class="dim">${items.length}</span></div><div class="bar list-filters"><select class="field" id="module-group" aria-label="Equipo">${option('', 'Todos los equipos', ui.moduleGroup)}${[...groups].map(([id, name]) => option(id, name, ui.moduleGroup)).join('')}</select>${search('module-search', 'Buscar módulo o semilla', ui.moduleSearch)}</div><div id="module-list" class="item-picker">${modulePicker()}</div></section>
     <div class="panel panel-pad"><div class="editor-title"><h2>${esc(module.family)}</h2><p class="muted tiny">${esc(module.label + slot)}</p></div><form id="module-form"><div class="form-grid">${field('Semilla del módulo', 'seed', module.seed, { type: 'number', extra: 'min="0" max="99999" step="1" required' })}${saved.length ? `<label>Usar una semilla del banco<select id="module-saved-seed" class="field">${option('', 'Elige una semilla', '')}${saved.map((entry) => option(entry.seed, `#${entry.seed}${entry.label ? ` · ${entry.label}` : ''}`, '')).join('')}</select></label>` : ''}</div><div class="form-submit"><button class="button primary" type="submit">${icon('check')}Actualizar semilla</button></div></form><div class="form-section actions">${button('Guardar en el banco', { action: 'seed:from-module', data: { key: module.key, id: module.id }, glyph: 'save', css: 'quiet' })}${button('Comparar semilla', { local: 'module-compare', data: { family: module.family, seed: module.seed }, glyph: 'corner', css: 'quiet' })}</div></div></div>`;
 }
 
@@ -419,12 +434,13 @@ function seedBank() {
   const filtered = state.seeds.filter((entry) => !ui.seedFamily || entry.family === ui.seedFamily);
   const listRows = filtered.map((entry) => pick(entry.label || `${entry.family} #${entry.seed}`, `${entry.family} · #${entry.seed}${entry.stats.length ? ` · ${entry.stats.length} estadísticas` : ''}`, entry.key === ui.seedEntry, 'seed-entry', entry.key)).join('');
   const types = [...new Set([...families, ...state.piFamilies])].sort();
+  const compareSource = web ? '<input type="hidden" name="source" value="observed">' : `<label>Fuente<select class="field" name="source">${option('pi', 'Tablas de Pi', ui.compare.source)}${option('observed', 'Datos del banco', ui.compare.source)}</select></label>`;
   const typeList = `<datalist id="seed-families">${types.map((id) => `<option value="${esc(id)}"></option>`).join('')}</datalist>`;
   const bankOptions = state.seeds.filter((row) => row.family === ui.compare.family.toUpperCase()).map((row) => `<option value="${row.seed}" label="${esc(row.label || row.key)}"></option>`).join('');
   const stats = selectedEntry?.stats.length ? selectedEntry.stats.map(statInputs).join('') : statInputs();
   return `${title}${typeList}${state.seedError ? `<div class="inline-note">${icon('info')}<span>${esc(state.seedError)}</span></div>` : ''}<div class="split"><section class="panel"><div class="panel-header"><h2>Mis semillas</h2>${button('Nueva', { local: 'seed-new', glyph: 'plus', css: 'small quiet' })}</div><div class="bar"><select class="field" id="bank-family" aria-label="Filtrar banco por módulo">${option('', 'Todas las familias', ui.seedFamily)}${families.map((id) => option(id, id, ui.seedFamily)).join('')}</select></div><div class="item-picker">${listRows || '<div class="placeholder-row">Todavía no has guardado semillas aquí.</div>'}</div></section>
     <div><section class="panel panel-pad"><div class="editor-title"><h2>${selectedEntry ? 'Editar semilla guardada' : 'Registrar semilla'}</h2>${provenance}</div><form id="seed-form"><div class="form-grid">${field('Familia del módulo', 'family', selectedEntry?.family, { readonly: Boolean(selectedEntry), extra: 'list="seed-families" maxlength="64" placeholder="UP_HYPX" required' })}${field('Semilla', 'seed', selectedEntry?.seed, { type: 'number', readonly: Boolean(selectedEntry), extra: 'min="0" max="99999" step="1" required' })}${field('Etiqueta', 'label', selectedEntry?.label, { extra: 'maxlength="80"' })}${field('Versión observada', 'game', selectedEntry?.game, { extra: 'maxlength="16" placeholder="7.16"' })}<label class="span">Notas<textarea class="field" name="notes" rows="2" maxlength="700">${esc(selectedEntry?.notes)}</textarea></label></div><div class="form-section"><div class="seed-stat-heading"><h3>Estadísticas registradas</h3>${button('Añadir fila', { local: 'seed-metric', glyph: 'plus', css: 'small quiet' })}</div><div id="seed-metrics">${stats}</div></div><div class="form-submit actions"><button class="button primary" type="submit">${icon('save')}Guardar semilla</button>${selectedEntry ? button('Quitar del banco', { action: 'seed:remove', data: { key: selectedEntry.key }, css: 'quiet danger' }) + button('Usar en comparación', { local: 'module-compare', data: { family: selectedEntry.family, seed: selectedEntry.seed }, css: 'quiet' }) : ''}</div></form></section>
-    <section class="panel panel-pad" id="compare-panel"><div class="editor-title"><h2>Comparar dos semillas</h2><p class="muted tiny">Elige una familia y compara con los datos del banco o las tablas de Pi hasta ${esc(state.piVersion)}.</p></div><form id="compare-form"><datalist id="compare-seeds">${bankOptions}</datalist><div class="form-grid">${field('Familia del módulo', 'family', ui.compare.family, { extra: 'list="seed-families" maxlength="64" placeholder="UP_HYPX" required' })}<label>Fuente<select class="field" name="source">${option('pi', 'Tablas de Pi', ui.compare.source)}${option('observed', 'Datos del banco', ui.compare.source)}</select></label>${field('Semilla A', 'left', ui.compare.left, { type: 'number', extra: 'list="compare-seeds" min="0" max="99999" step="1" required' })}${field('Semilla B', 'right', ui.compare.right, { type: 'number', extra: 'list="compare-seeds" min="0" max="99999" step="1" required' })}</div><div class="form-submit actions"><button class="button primary" type="submit">${icon('search')}Comparar</button>${button('Datos de Pi', { action: 'resource:open', data: { id: 'pi' }, glyph: 'corner', css: 'text' })}</div></form>${compareResults(state.comparison)}</section></div></div>`;
+    <section class="panel panel-pad" id="compare-panel"><div class="editor-title"><h2>Comparar dos semillas</h2><p class="muted tiny">${web ? 'Compara las estadísticas registradas en este navegador.' : `Elige una familia y compara con los datos del banco o las tablas de Pi hasta ${esc(state.piVersion)}.`}</p></div><form id="compare-form"><datalist id="compare-seeds">${bankOptions}</datalist><div class="form-grid">${field('Familia del módulo', 'family', ui.compare.family, { extra: 'list="seed-families" maxlength="64" placeholder="UP_HYPX" required' })}${compareSource}${field('Semilla A', 'left', ui.compare.left, { type: 'number', extra: 'list="compare-seeds" min="0" max="99999" step="1" required' })}${field('Semilla B', 'right', ui.compare.right, { type: 'number', extra: 'list="compare-seeds" min="0" max="99999" step="1" required' })}</div><div class="form-submit actions"><button class="button primary" type="submit">${icon('search')}Comparar</button>${web ? '' : button('Datos de Pi', { action: 'resource:open', data: { id: 'pi' }, glyph: 'corner', css: 'text' })}</div></form>${compareResults(state.comparison)}</section></div></div>`;
 }
 
 function modHome() {
@@ -444,31 +460,44 @@ function modHome() {
 
 function settings() {
   const catalog = state.catalog;
-  return `${pageHeading('Configuración', 'Panel en vivo, catálogo y archivos locales de Auralis NMS.')}
-  <section class="panel panel-pad controls-card live-settings"><h2>Panel en vivo</h2><p>Abre la superposición encima de la partida. También puedes mostrarla u ocultarla con <kbd>Ctrl + Mayús + F10</kbd>.</p><div class="actions">${button('Abrir panel en vivo', { action: 'live:open', glyph: 'live', css: 'primary' })}</div></section>
+  const livePanel = web ? '' : `<section class="panel panel-pad controls-card live-settings"><h2>Panel en vivo</h2><p>Abre la superposición encima de la partida. También puedes mostrarla u ocultarla con <kbd>Ctrl + Mayús + F10</kbd>.</p><div class="actions">${liveButton()}</div></section>`;
+  const subtitle = web ? 'Catálogo del juego y archivos abiertos en el navegador.' : 'Panel en vivo, catálogo y archivos locales de Auralis NMS.';
+  return `${pageHeading('Configuración', subtitle)}${livePanel}
   <div class="settings-grid"><div class="panel panel-pad controls-card"><h2>Catálogo del juego</h2><div class="file-strip"><strong>Versión ${esc(catalog.game)}</strong><span class="format">${fmtNumber(catalog.rewards.length)} recompensas</span></div><p>${esc(catalog.origin)}. Importa un catálogo Auralis o una tabla <span class="mono">Rewards.json</span> después de actualizar el juego.</p><form id="catalog-form"><div class="form-grid">${field('Versión para Rewards.json', 'version', catalog.game, { extra: 'placeholder="7.16" pattern="[0-9]{1,2}\\.[0-9]{1,2}(\\.[0-9]{1,2})?" required' })}</div><div class="actions form-submit"><button class="button primary" type="submit">${icon('upload')}Importar catálogo</button>${button('Restaurar catálogo incluido', { action: 'catalog:reset', css: 'quiet', glyph: 'refresh' })}</div></form><div class="actions">${button('Ver parches de Hello Games', { action: 'resource:open', data: { id: 'patches' }, css: 'text', glyph: 'corner' })}</div></div>
-  <div class="panel panel-pad controls-card"><h2>Archivos y respaldos</h2><p>Auralis respalda los perfiles recientes y el perfil de Steam único al iniciar. También crea un respaldo al abrir un guardado real o aplicar cambios al archivo.</p>${state.backup ? `<span class="flag ok">${icon('check')}Último respaldo · ${state.backup.count} ${state.backup.count === 1 ? 'archivo' : 'archivos'} · ${esc(fmtDate(Date.parse(state.backup.created)))}</span>` : ''}<div class="actions">${button('Crear respaldo', { action: 'save:backup-now', glyph: 'save' })}${button('Abrir respaldos', { action: 'save:backups', glyph: 'folder', css: 'quiet' })}${button('Twitch y la Anomalía', { action: 'resource:open', data: { id: 'twitch' }, glyph: 'corner', css: 'text' })}</div></div></div>`;
+  ${web ? '<div class="panel panel-pad controls-card"><h2>Tus archivos</h2><p>Se procesan en este navegador. Puedes descargar el original desde el Hangar y guardar una copia de tu edición en JSON.</p><div class="actions"><a class="button quiet" href="https://github.com/OscarD0823/auralis-nms/releases/latest" target="_blank" rel="noopener noreferrer">Descargar para Windows</a><a class="button text" href="./NOTICE.md">Créditos</a></div></div>' : `<div class="panel panel-pad controls-card"><h2>Archivos y respaldos</h2><p>Auralis respalda los perfiles recientes y el perfil de Steam único al iniciar. También crea un respaldo al abrir un guardado real o aplicar cambios al archivo.</p>${state.backup ? `<span class="flag ok">${icon('check')}Último respaldo · ${state.backup.count} ${state.backup.count === 1 ? 'archivo' : 'archivos'} · ${esc(fmtDate(Date.parse(state.backup.created)))}</span>` : ''}<div class="actions">${button('Crear respaldo', { action: 'save:backup-now', glyph: 'save' })}${button('Abrir respaldos', { action: 'save:backups', glyph: 'folder', css: 'quiet' })}${button('Twitch y la Anomalía', { action: 'resource:open', data: { id: 'twitch' }, glyph: 'corner', css: 'text' })}</div></div>`}</div>`;
 }
 
 function renderStatus() {
   const dirty = state.slot?.dirty || state.account?.dirty;
   const connected = state.slot || state.account || state.mods;
-  const text = dirty ? 'Hay cambios en el borrador' : state.slot?.demo || state.account?.demo ? 'Demostración' : connected ? 'Espacio local conectado' : 'Sin guardado abierto';
+  const text = dirty ? 'Hay cambios en el borrador' : state.slot?.demo || state.account?.demo ? 'Demostración' : connected ? (web ? 'Edición local en el navegador' : 'Espacio local conectado') : 'Sin guardado abierto';
   const dot = dirty ? 'pending' : connected ? 'connected' : '';
-  statusbar.innerHTML = `<span data-live><i class="dot ${dot}"></i>${text}</span><span>Catálogo ${esc(state.catalog.game)} <span aria-hidden="true">·</span> v${esc(state.appVersion)} <span aria-hidden="true">·</span> OscarD0823</span>`;
+  statusbar.innerHTML = `<span data-live><i class="dot ${dot}"></i>${text}</span><span class="status-version">Catálogo ${esc(state.catalog.game)} <span aria-hidden="true">·</span> v${esc(state.appVersion)} <span aria-hidden="true">·</span> OscarD0823</span>`;
 }
 
 function render() {
   const top = ui.route === 'rewards' ? 'account' : state.slot ? 'slot' : 'account';
-  toolbar.innerHTML = `${button('En vivo', { action: 'live:open', glyph: 'live', css: 'primary' })}${button('Abrir archivo', { action: 'open:file', glyph: 'folder', css: 'quiet' })}${state[top] ? button('Exportar JSON', { action: 'save:copy', data: { kind: top }, glyph: 'download' }) : ''}`;
-  navigation.innerHTML = [['Editor', ['home', 'rewards', 'ships', 'corvettes', 'freighter', 'frigates', 'settlements', 'technology', 'modules']], ['Herramientas', ['seeds', 'mods', 'settings']]].map(([title, items]) => `<div class="nav-group"><div class="nav-label">${title}</div>${items.map((id) => `<button type="button" class="nav-item" data-nav="${id}" ${ui.route === id ? 'aria-current="page"' : ''}>${icon(routes[id][1])}${routes[id][0]}</button>`).join('')}</div>`).join('');
+  const open = button('Abrir archivo', { action: 'open:file', glyph: 'folder', css: web ? 'primary' : 'quiet' });
+  const save = state[top] ? button(web ? 'Descargar JSON' : 'Exportar JSON', { action: 'save:copy', data: { kind: top }, glyph: 'download' }) : '';
+  toolbar.innerHTML = (web ? '' : button('En vivo', { action: 'live:open', glyph: 'live', css: 'primary' })) + open + save;
+  const select = `<select class="field section-select" id="section-select" aria-label="Ir a una sección">${sections.flatMap(([, items]) => items.map((id) => option(id, routes[id][0], ui.route))).join('')}</select>`;
+  navigation.innerHTML = select + sections.map(([title, items]) => `<div class="nav-group"><div class="nav-label">${title}</div>${items.map((id) => `<button type="button" class="nav-item" data-nav="${id}" ${ui.route === id ? 'aria-current="page"' : ''}>${icon(routes[id][1])}${routes[id][0]}</button>`).join('')}</div>`).join('');
   const active = state.slot ?? state.account;
   sidebarBottom.innerHTML = `<div class="profile-card">${icon('file')}<div><strong>${esc(active?.filename ?? 'Perfil local')}</strong><small>${esc(active?.demo ? 'Datos de ejemplo' : active ? active.format : 'Sin archivos abiertos')}</small></div></div>`;
+  renderPage();
+  renderStatus();
+}
+
+let displayedRoute;
+function renderPage() {
+  const lists = '.item-picker, .part-picker';
+  const positions = displayedRoute === ui.route ? [...workspace.querySelectorAll(lists)].map((list) => list.scrollTop) : [];
   const scroll = workspace.scrollTop;
   const views = { home: overview, rewards, ships, corvettes, freighter, frigates, settlements, technology: technologies, modules: techModules, seeds: seedBank, mods: modHome, settings };
   workspace.innerHTML = `<div class="page">${views[ui.route]()}</div>`;
   workspace.scrollTop = scroll;
-  renderStatus();
+  workspace.querySelectorAll(lists).forEach((list, index) => { list.scrollTop = positions[index] ?? 0; });
+  displayedRoute = ui.route;
 }
 
 function navigate(route) {
@@ -501,7 +530,7 @@ document.addEventListener('click', (event) => {
     if (local === 'frigate') ui.frigate = data.id;
     if (local === 'mod-state') ui.modState = data.id;
     if (local === 'module') ui.module = data.id;
-    if (local === 'freighter-modules') { ui.moduleGroup = 'freighter'; ui.module = ''; navigate('modules'); return; }
+    if (local === 'freighter-modules') { ui.moduleGroup = 'freighter'; ui.module = ''; ui.moduleSearch = ''; navigate('modules'); return; }
     if (local === 'seed-entry') ui.seedEntry = data.id;
     if (local === 'seed-new') ui.seedEntry = '';
     if (local === 'seed-metric') {
@@ -512,15 +541,26 @@ document.addEventListener('click', (event) => {
     if (local === 'module-compare') {
       const sameFamily = ui.compare.family.toUpperCase() === data.family;
       ui.compare = { family: data.family, left: String(data.seed), right: sameFamily ? ui.compare.right : '', source: ui.compare.source };
-      ui.route = 'seeds';
+      navigate('seeds');
+      document.querySelector('#compare-panel')?.scrollIntoView({ block: 'nearest' });
+      return;
     }
-    render();
-    if (local === 'part') document.querySelector('.part-picker [aria-pressed="true"]')?.focus({ preventScroll: true });
-    if (local === 'module-compare') document.querySelector('#compare-panel')?.scrollIntoView({ block: 'nearest' });
+    renderPage();
+    if (target.hasAttribute('aria-pressed')) {
+      const refreshed = [...workspace.querySelectorAll('button[data-ui][aria-pressed="true"]')]
+        .find((button) => button.dataset.ui === local && button.dataset.payload === target.dataset.payload);
+      refreshed?.focus({ preventScroll: true });
+    }
   }
 });
 
 document.addEventListener('input', (event) => {
+  if (event.target.id === 'module-search') {
+    ui.moduleSearch = event.target.value;
+    const list = document.querySelector('#module-list');
+    list.innerHTML = modulePicker();
+    list.scrollTop = 0;
+  }
   if (event.target.id === 'tech-search') {
     ui.techSearch = event.target.value;
     document.querySelector('#blueprint-results').innerHTML = blueprintResults();
@@ -539,13 +579,14 @@ document.addEventListener('input', (event) => {
 });
 
 document.addEventListener('change', (event) => {
-  if (event.target.id === 'rare-design') { ui.rareDesign = event.target.value; render(); document.querySelector('#rare-design')?.focus(); }
-  if (event.target.id === 'tech-group') { ui.techGroup = event.target.value; render(); document.querySelector('#tech-group')?.focus(); }
-  if (event.target.id === 'tech-inventory') { ui.inventory = event.target.value; render(); document.querySelector('#tech-inventory')?.focus(); }
-  if (event.target.id === 'reward-expedition') { ui.expedition = event.target.value; ui.page = 0; render(); }
+  if (event.target.id === 'section-select') { navigate(event.target.value); document.querySelector('#section-select')?.focus(); }
+  if (event.target.id === 'rare-design') { ui.rareDesign = event.target.value; renderPage(); document.querySelector('#rare-design')?.focus(); }
+  if (event.target.id === 'tech-group') { ui.techGroup = event.target.value; renderPage(); document.querySelector('#tech-group')?.focus(); }
+  if (event.target.id === 'tech-inventory') { ui.inventory = event.target.value; renderPage(); document.querySelector('#tech-inventory')?.focus(); }
+  if (event.target.id === 'reward-expedition') { ui.expedition = event.target.value; ui.page = 0; renderPage(); }
   if (event.target.id === 'save-context') void run('context:select', { id: event.target.value });
-  if (event.target.id === 'module-group') { ui.moduleGroup = event.target.value; ui.module = ''; render(); }
-  if (event.target.id === 'bank-family') { ui.seedFamily = event.target.value; render(); }
+  if (event.target.id === 'module-group') { ui.moduleGroup = event.target.value; ui.module = ''; renderPage(); }
+  if (event.target.id === 'bank-family') { ui.seedFamily = event.target.value; renderPage(); }
   if (event.target.id === 'module-saved-seed' && event.target.value !== '') document.querySelector('#module-form [name="seed"]').value = event.target.value;
   if (event.target.name === 'family' && event.target.form?.id === 'compare-form') {
     const datalist = document.querySelector('#compare-seeds');
@@ -606,4 +647,31 @@ document.addEventListener('submit', (event) => {
 window.auralis.onRoute((route) => {
   if (Object.hasOwn(routes, route)) navigate(route);
 });
+
+document.addEventListener('keydown', (event) => {
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'o') {
+    event.preventDefault();
+    void run('open:file');
+  }
+});
+
+if (web) {
+  document.addEventListener('dragover', (event) => {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    const target = event.target.closest('.local-drop');
+    if (target) target.classList.add('dragging');
+  });
+  document.addEventListener('dragleave', (event) => {
+    const target = event.target.closest('.local-drop');
+    if (target && !target.contains(event.relatedTarget)) target.classList.remove('dragging');
+  });
+  document.addEventListener('drop', (event) => {
+    if (!event.dataTransfer?.files.length) return;
+    event.preventDefault();
+    workspace.querySelector('.dragging')?.classList.remove('dragging');
+    void run('open:drop', { files: Array.from(event.dataTransfer.files) });
+  });
+}
+
 void run('state');

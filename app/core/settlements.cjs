@@ -1,5 +1,5 @@
 const { isLosslessNumber } = require('lossless-json');
-const { list, read, text, integer, playerContext, applyEdits } = require('./save.cjs');
+const { list, read, text, integer, playerContext, applyEdits } = require('./save-data.cjs');
 
 const statIndexes = { happiness: 1, production: 2, upkeep: 3, debt: 5 };
 

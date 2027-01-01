@@ -1,4 +1,4 @@
-const { decodeDocument } = require('./save.cjs');
+const { decodeDocument } = require('./save-data.cjs');
 
 function demo(catalog) {
   const model = catalog.fabrication[0];
@@ -45,8 +45,8 @@ function demo(catalog) {
   const account = { Version: 500, UserSettingsData: { UnlockedSeasonRewards: [], UnlockedTwitchRewards: ['^TWITCH_001'] } };
   const slot = { Version: 4735, Platform: 'Win|Final', BaseContext: { PlayerStateData: player } };
   return {
-    account: { ...decodeDocument(Buffer.from(JSON.stringify(account))), filename: 'cuenta-demostración.json', dirty: false, demo: true },
-    slot: { ...decodeDocument(Buffer.from(JSON.stringify(slot))), filename: 'hangar-demostración.json', dirty: false, demo: true },
+    account: { ...decodeDocument(new TextEncoder().encode(JSON.stringify(account))), filename: 'cuenta-demostración.json', dirty: false, demo: true },
+    slot: { ...decodeDocument(new TextEncoder().encode(JSON.stringify(slot))), filename: 'hangar-demostración.json', dirty: false, demo: true },
   };
 }
 

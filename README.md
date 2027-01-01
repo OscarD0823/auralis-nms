@@ -6,6 +6,8 @@ Editor de guardados y gestor de mods para No Man’s Sky en Windows, desarrollad
 
 Descarga el ZIP de Windows x64, extráelo y ejecuta **Auralis NMS.exe** en su carpeta. En **Hangar → Ver demostración** puedes recorrer el editor con datos de ejemplo. [Descargar Auralis NMS](https://github.com/OscarD0823/auralis-nms/releases/latest)
 
+También puedes abrir una partida HG, un archivo de cuenta o una copia JSON en el **editor web**. El navegador procesa los datos en tu equipo y descarga las ediciones como copias JSON. En el Hangar puedes volver a descargar el archivo original. [Abrir Auralis NMS en el navegador](https://oscard0823.github.io/Pagina-Principal/auralis-nms/)
+
 El Hangar lee directamente los guardados locales de Steam. Si seleccionaste una ranura, usa su archivo más reciente entre el autoguardado y el punto de restauración. Si aún no seleccionaste una y hay un solo perfil, abre su ranura más reciente. **Actualizar del juego** vuelve a leer el perfil y muestra la nave activa. **Ver otra** recorre las naves, corbetas, el carguero y las naves archivadas. **Añadir foto** vincula una captura local al aspecto de la nave que estás viendo.
 
 En **Naves → Archivo de naves** puedes consultar los diseños que ya guardaste, incluida su variante y semilla. Para recuperar una nave archivada en la partida, usa la terminal de gestión de flota en el puente del carguero. [Archivo de naves introducido en Worlds Part II](https://www.nomanssky.com/worlds-part-ii-update/)
@@ -43,6 +45,8 @@ Para asignar un número, abre el menú rápido con **X**, resalta el comando de 
 Para usar el mando sin hacer clic en el panel, mantén el juego al frente y pulsa **Ctrl + Mayús** junto con la tecla que aparece junto a cada control. **F1** abre el menú rápido, **F2** abre el inventario y **F12** alterna entre la cruceta y las palancas. Estos atajos se liberan al ocultar el panel.
 
 En la Anomalía, cuando el menú rápido abre sobre **Recargar equipamiento**, pulsa enseguida el atajo de **↑** en modo **Cruceta** para elegir un módulo. Para cambiar de nave, pulsa primero **←** hasta **Llamar vehículos**, entra con **↑** y elige **Cambiar de nave atracada**. Usa **A** para confirmar la batería o la nave que muestra el juego.
+
+En la compilación de desarrollo, selecciona **Caminar** para desplazarte a pie con pulsos más largos. **Palanca izq.** permite hacer ajustes cortos en inventarios y **Palanca der.** gira la cámara.
 
 La fila **Guardado** abre los editores de semillas, naves, corbetas y carguero. Para personalizar durante la partida usa el taller de corbetas en una estación o el Control de mejoras en el puente del carguero. El Fabricador estelar permite construir naves nuevas con piezas compatibles. [Taller de corbetas](https://www.nomanssky.com/voyagers-update/) · [Personalización de cargueros](https://www.nomanssky.com/endurance-update/) · [Fabricador estelar](https://www.nomanssky.com/orbitals-update/)
 

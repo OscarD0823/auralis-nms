@@ -64,6 +64,8 @@ internal static class XboxControls
 
     private static int Press(IXbox360Controller controller, string key, Func<int> checkForeground)
     {
+        bool walking = key.StartsWith("pad-walk-", StringComparison.Ordinal);
+        if (walking) key = "pad-stick-" + key.Substring("pad-walk-".Length);
         Xbox360Button button;
         short position = 0;
         bool isButton = Buttons.TryGetValue(key, out button);
@@ -78,7 +80,7 @@ internal static class XboxControls
                 ? (horizontal ? Xbox360Axis.RightThumbX : Xbox360Axis.RightThumbY)
                 : (horizontal ? Xbox360Axis.LeftThumbX : Xbox360Axis.LeftThumbY);
             controller.SetAxisValue(axis, position);
-            try { Thread.Sleep(260); }
+            try { Thread.Sleep(walking ? 1600 : 260); }
             finally { controller.SetAxisValue(axis, 0); }
             return 0;
         }

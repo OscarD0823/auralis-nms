@@ -18,6 +18,7 @@ const PAD_BUTTONS = new Set([
   'view', 'a', 'b', 'x', 'y', 'lb', 'rb',
   'up', 'down', 'left', 'right',
   'stick-up', 'stick-down', 'stick-left', 'stick-right',
+  'walk-up', 'walk-down', 'walk-left', 'walk-right',
   'right-stick-up', 'right-stick-down', 'right-stick-left', 'right-stick-right',
 ]);
 
