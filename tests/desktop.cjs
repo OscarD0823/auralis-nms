@@ -83,8 +83,15 @@ async function smoke() {
     await click('[data-action="hangar:next"]');
     await has('Vigía de Ámbar');
     await click('nav [data-nav="freighter"]');
-    await evaluate('document.querySelector("#freighter-form [name=name]").value = "Carguero de prueba"; document.querySelector("#freighter-form").requestSubmit()');
+    await has('Bonificaciones base');
+    await evaluate(`{
+      const form = document.querySelector('#freighter-form');
+      form.elements.name.value = 'Carguero de prueba';
+      form.elements['bonus.FREI_FLEET'].value = '52.5';
+      form.requestSubmit();
+    }`);
     await has('Carguero actualizado en el borrador.');
+    assert.equal(await evaluate('document.querySelector("#freighter-form").elements["bonus.FREI_FLEET"].value'), '52.5');
     await click('nav [data-nav="rewards"]');
     await has('1 de 435 desbloqueadas');
     await click('[data-action="reward:unlock"].primary');
@@ -103,8 +110,17 @@ async function smoke() {
     await has('Pieza actualizada');
     await click('nav [data-nav="frigates"]');
     await has('Umbral Gris');
-    await evaluate('document.querySelector("#frigate-form [name=name]").value = "Fragata editada"; document.querySelector("#frigate-form").requestSubmit()');
+    await has('Historial de expediciones');
+    await evaluate(`{
+      const form = document.querySelector('#frigate-form');
+      form.elements.name.value = 'Fragata editada';
+      form.elements.grade.value = 'A';
+      form.elements.expeditions.value = '20';
+      form.requestSubmit();
+    }`);
     await has('Fragata editada');
+    assert.equal(await evaluate('document.querySelector("#frigate-form").elements.grade.value'), 'A');
+    assert.equal(await evaluate('document.querySelector("#frigate-form").elements.expeditions.value'), '20');
 
     await click('nav [data-nav="modules"]');
     await has('UP_JETX');

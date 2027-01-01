@@ -94,6 +94,7 @@ form { margin: 0; }
 .featured-caption { margin-top: 16px; }
 .featured-caption .eyebrow { color: var(--accent); font-size: 11px; }
 .featured-caption h2 { margin-top: 3px; font-size: clamp(20px, 2.7vw, 37px); line-height: 1.14; overflow-wrap: anywhere; }
+.featured-caption .featured-source { margin-top: 7px; color: var(--muted); font-size: 12px; }
 .featured-tools { position: absolute; top: 14px; right: 14px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
 .hero .featured-tools .button { min-height: 29px; }
 .section-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 25px 0 12px; }

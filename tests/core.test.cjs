@@ -14,7 +14,7 @@ const { demo } = require('../app/core/demo.cjs');
 const { backupFiles, backupFile } = require('../app/core/backups.cjs');
 const { describeModules, updateModule } = require('../app/core/modules.cjs');
 const { seedEntry, validateSeedBank, compareObserved, parseSeedList, installedSeeds, mergeSeedEntries } = require('../app/core/seeds.cjs');
-const { hangarContext, fleetEntries, nextFeatured } = require('../app/core/hangar.cjs');
+const { hangarContext, hangarCandidates, fleetEntries, nextFeatured } = require('../app/core/hangar.cjs');
 const catalog = normaliseCatalog(require('../app/catalog/default.json'));
 const { gameFixture, hgBlock, zipFixture } = require('./fixtures.cjs');
 
@@ -75,7 +75,8 @@ test('incorpora semillas de una lista atribuida y módulos instalados conservand
 
 test('rota por la flota de un mismo slot HG y edita los campos compactos del carguero', () => {
   const resource = { '93M': 'MODELS/COMMON/SPACECRAFT/INDUSTRIAL/PIRATEFREIGHTER.SCENE.MBIN', '@EL': [true, '0x01'] };
-  const raw = { F2P: 4735, XTp: 'Main', vLc: { '6f=': { '@Cs': [], bIR: resource, kYq: [true, '0x02'], vxi: '', '8ZP': { 'B@N': { '1o6': 'S' } } } } };
+  const mirrored = { 'B@N': { '1o6': 'S' }, '@bB': [{ QL1: '^FREI_FLEET', '>MX': 40 }] };
+  const raw = { F2P: 4735, XTp: 'Main', vLc: { '6f=': { '@Cs': [], bIR: resource, kYq: [true, '0x02'], vxi: '', '8ZP': mirrored, '0wS': mirrored } } };
   const document = decodeDocument(Buffer.from(JSON.stringify(raw)));
   document.file = path.resolve('sample', 'save.hg');
   const context = hangarContext(document);
@@ -83,9 +84,13 @@ test('rota por la flota de un mismo slot HG y edita los campos compactos del car
   assert.equal(fleet.describeFreighter(document.contexts[0].player).family, 'Carguero pirata');
   assert.throws(() => fleet.updateFreighter(document, { context, name: 'Otro', seed: 20 }), /0x/);
   assert.equal(fleet.describeFreighter(document.contexts[0].player).name, '');
-  assert.equal(fleet.updateFreighter(document, { context, name: 'Carga Boreal', grade: 'A', seed: '0x1af', homeSeed: '0x24' }), true);
+  assert.equal(fleet.updateFreighter(document, { context, name: 'Carga Boreal', grade: 'A', seed: '0x1af', homeSeed: '0x24', stats: { FREI_FLEET: 52.5 } }), true);
   const edited = fleet.describeFreighter(document.contexts[0].player);
   assert.deepEqual([edited.name, edited.grade, edited.seed, edited.homeSeed], ['Carga Boreal', 'A', '0x1AF', '0x24']);
+  assert.equal(edited.stats[0].value, 52.5);
+  const tech = read(document.contexts[0].player, 'FreighterInventory_TechOnly');
+  assert.equal(read(read(tech, 'Class'), 'InventoryClass'), 'A');
+  assert.equal(read(list(tech, 'BaseStatValues')[0], 'Value'), 52.5);
   const [featured] = fleetEntries(document, context, catalog);
   document.file = path.resolve('sample', 'save2.hg');
   assert.equal(fleetEntries(document, context, catalog)[0].id, featured.id);
@@ -93,6 +98,33 @@ test('rota por la flota de un mismo slot HG y edita los campos compactos del car
   assert.deepEqual(demoFleet.map((entry) => entry.kind), ['ships', 'freighter', 'corvettes', 'ships']);
   assert.equal(nextFeatured(demoFleet, demoFleet[0].id).kind, 'freighter');
   assert.equal(nextFeatured(demoFleet, demoFleet.at(-1).id), demoFleet[0]);
+});
+
+test('prioriza el autoguardado de la ranura elegida y distingue naves archivadas de planos sin nave', () => {
+  const file = (folder, name, modified) => ({ file: path.join(folder, name), modified });
+  const manual = file('steam', 'save2.hg', 15);
+  const auto = file('steam', 'save.hg', 20);
+  const other = file('steam', 'save3.hg', 50);
+  const copy = file('steam', 'copia.json', 90);
+  const second = file('otro', 'save.hg', 100);
+  assert.deepEqual(hangarCandidates([manual, auto, other, copy, second], manual.file), [auto, manual]);
+  assert.deepEqual(hangarCandidates([manual, auto, other, copy], copy.file), [other, auto, manual]);
+  assert.deepEqual(hangarCandidates([manual, second]), []);
+
+  const { slot } = demo(catalog);
+  const { player } = slot.contexts[0];
+  const scene = 'MODELS/COMMON/SPACECRAFT/FIGHTERS/FIGHTERSPECIALSWITCH.SCENE.MBIN';
+  player.PrimaryShip = 0;
+  player.ArchivedShipOwnership = [{ ArchivedName: 'Mi Horizon', ArchivedInventoryClass: { InventoryClass: 'S' }, Ownership: { Resource: { Filename: scene, Seed: [true, '0x6'] } } }];
+  player.PersistentPlayerBases.push({ ...player.PersistentPlayerBases[1], UserData: 7 });
+  const entries = fleetEntries(slot, 'base', catalog);
+  assert.equal(entries.find((entry) => entry.active).name, 'Correo de Cobre');
+  assert.equal(entries.filter((entry) => entry.kind === 'corvettes').length, 1);
+  const archived = entries.find((entry) => entry.archived);
+  assert.equal(archived.name, 'Mi Horizon');
+  assert.notEqual(entries[0].id, archived.id);
+  const clone = fleet.addRareShip(slot, { context: 'base', id: 'horizon-vector', donor: 0 });
+  assert.equal(fleet.describeShips(player, catalog).find((entry) => entry.index === clone).seed, '0x6');
 });
 
 test('aplica un cambio al HG comprimido independiente conservando su formato', async (t) => {
@@ -294,11 +326,17 @@ test('edita los datos de una fragata dentro del contexto seleccionado', () => {
   const { slot } = demo(catalog);
   const player = slot.contexts[0].player;
   const [frigate] = fleet.describeFrigates(player);
+  const context = 'base';
   const stats = [...frigate.stats];
   stats[0] = 18;
-  assert.equal(fleet.updateFrigate(slot, { context: 'base', index: frigate.index, name: 'Longitud', stats }), true);
+  assert.equal(fleet.updateFrigate(slot, { context, index: frigate.index, name: 'Longitud', stats }), true);
   assert.equal(fleet.describeFrigates(player)[0].name, 'Longitud');
   assert.equal(fleet.describeFrigates(player)[0].stats[0], 18);
+  assert.equal(fleet.updateFrigate(slot, { context, index: frigate.index, grade: 'A', expeditions: 20, successes: 80, failures: 0 }), true);
+  const edited = fleet.describeFrigates(player)[0];
+  assert.deepEqual([edited.grade, edited.expeditions, edited.successes, edited.failures, edited.damage], ['A', 20, 80, 0, 0]);
+  assert.throws(() => fleet.updateFrigate(slot, { context, index: frigate.index, grade: 'S', failures: -1 }), /enteros no negativos/);
+  assert.equal(fleet.describeFrigates(player)[0].grade, 'A');
   assert.throws(() => fleet.updateFrigate(slot, { context: 'expedition', index: frigate.index, name: 'Otro' }), /Abre una partida/);
 });
 

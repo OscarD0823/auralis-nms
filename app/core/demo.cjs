@@ -17,7 +17,7 @@ function demo(catalog) {
     PlayerFreighterName: 'Vigía de Ámbar',
     CurrentFreighter: { Filename: 'MODELS/COMMON/SPACECRAFT/INDUSTRIAL/FREIGHTER.SCENE.MBIN', Seed: [true, '0x7811'] },
     CurrentFreighterHomeSystemSeed: [true, '0x92B1'],
-    FreighterInventory: { Class: { InventoryClass: 'A' } },
+    FreighterInventory: { Class: { InventoryClass: 'A' }, BaseStatValues: [{ BaseStatID: '^FREI_HYPERDRIVE', Value: 42 }, { BaseStatID: '^FREI_FLEET', Value: 26 }] },
     ShipOwnership: [
       ship('Correo de Cobre', model.scene, '0x436F70706572', 'A'),
       ship('Luz de Nácar', catalog.seeds[0].scene, catalog.seeds[0].seed, 'S'),
@@ -30,7 +30,7 @@ function demo(catalog) {
       { BaseType: { PersistentBaseTypes: 'PlayerShipBase' }, UserData: 2, Objects: [corvettePart('B_COK_A', [0, 0, 2]), corvettePart('B_COK_B', [0, 0, 0])] },
     ],
     FleetFrigates: [
-      { CustomName: 'Umbral Gris', FrigateClass: { FrigateClass: 'Combat' }, Race: { AlienRace: 'Warriors' }, ResourceSeed: [true, '0x1192'], TraitIDs: ['^', '^', '^', '^', '^'], Stats: [16, 4, 3, 7], TotalNumberOfExpeditions: 12 },
+      { CustomName: 'Umbral Gris', FrigateClass: { FrigateClass: 'Combat' }, Race: { AlienRace: 'Warriors' }, ResourceSeed: [true, '0x1192'], TraitIDs: ['^', '^', '^', '^', '^'], Stats: [16, 4, 3, 7], TotalNumberOfExpeditions: 12, InventoryClass: { InventoryClass: 'B' }, TotalNumberOfSuccessfulEvents: 54, TotalNumberOfFailedEvents: 2, DamageTaken: 0 },
       { CustomName: 'Vela del Norte', FrigateClass: { FrigateClass: 'Exploration' }, Race: { AlienRace: 'Explorers' }, ResourceSeed: [true, '0x183A'], TraitIDs: ['^', '^', '^', '^', '^'], Stats: [3, 15, 5, 7], TotalNumberOfExpeditions: 7 },
     ],
     KnownTech: ['^SHIPJUMP1', '^SHIPGUN1', '^JET1'],

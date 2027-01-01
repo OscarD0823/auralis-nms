@@ -23,32 +23,59 @@ const rareDesigns = [
 ];
 
 const shipStatLabels = { SHIP_DAMAGE: 'Daño', SHIP_SHIELD: 'Escudo', SHIP_HYPERDRIVE: 'Hiperturbo', SHIP_AGILE: 'Maniobrabilidad' };
+const freighterStatLabels = { FREI_HYPERDRIVE: 'Bonificación de hiperturbo', FREI_FLEET: 'Bonificación de coordinación de flota' };
+const frigateHistory = { expeditions: 'TotalNumberOfExpeditions', successes: 'TotalNumberOfSuccessfulEvents', failures: 'TotalNumberOfFailedEvents' };
 
 function shipInventories(ship) {
   return ['Inventory', 'Inventory_TechOnly', 'Inventory_Cargo'].map((key) => read(ship, key)).filter(isRecord);
 }
 
-function inventoryClassEdits(inventories, grade) {
+function classValue(grade) {
   if (!['C', 'B', 'A', 'S'].includes(grade)) throw new Error('Elige una clase válida.');
+  return grade;
+}
+
+function inventoryClassEdits(inventories, grade) {
+  classValue(grade);
   const classes = inventories.map((inventory) => read(inventory, 'Class')).filter((record) => fieldKey(record, 'InventoryClass'));
   if (!classes.length) throw new Error('Esta nave no tiene una clase compatible.');
   return classes.map((record) => [record, 'InventoryClass', grade]);
 }
 
-function baseStats(ship) {
+function baseStats(inventories, labels) {
   const stats = new Map();
-  for (const inventory of shipInventories(ship)) {
+  for (const inventory of inventories) {
     for (const entry of list(inventory, 'BaseStatValues')) {
       const id = plainId(read(entry, 'BaseStatID'));
       const value = decimal(read(entry, 'Value'));
-      if (Object.hasOwn(shipStatLabels, id) && !stats.has(id) && Number.isFinite(value)) stats.set(id, { id, label: shipStatLabels[id], value });
+      if (Object.hasOwn(labels, id) && !stats.has(id) && Number.isFinite(value)) stats.set(id, { id, label: labels[id], value });
     }
   }
   return [...stats.values()];
 }
 
+function statEdits(inventories, labels, stats) {
+  if (stats == null) return [];
+  if (!isRecord(stats)) throw new Error('Indica bonificaciones base válidas.');
+  const existing = new Map(baseStats(inventories, labels).map(({ id, value }) => [id, value]));
+  const edits = [];
+  for (const [id, value] of Object.entries(stats)) {
+    if (!existing.has(id) || typeof value !== 'number' || value < 0 || !Number.isFinite(Math.fround(value))) throw new Error('Introduce una bonificación base válida.');
+    if (existing.get(id) === value) continue;
+    for (const inventory of inventories) {
+      const entry = list(inventory, 'BaseStatValues').find((row) => plainId(read(row, 'BaseStatID')) === id);
+      if (entry) edits.push([entry, 'Value', Math.fround(value)]);
+    }
+  }
+  return edits;
+}
+
 function sceneOf(ship) {
   return text(read(read(ship, 'Resource'), 'Filename')).replace(/\\/g, '/').toUpperCase();
+}
+
+function modelFamily(scene) {
+  return modelNames.find(([token]) => scene.includes(token))?.[1] ?? 'Nave';
 }
 
 function customSlots(player, index, scene, catalog) {
@@ -73,14 +100,29 @@ function describeShips(player, catalog) {
       index,
       name: text(read(ship, 'Name')),
       scene,
-      family: modelNames.find(([token]) => scene.includes(token))?.[1] ?? 'Nave',
+      family: modelFamily(scene),
       grade: text(inventoryClass),
       seed: text(list(resource, 'Seed')[1]),
-      stats: baseStats(ship),
+      stats: baseStats(shipInventories(ship), shipStatLabels),
       slots: parts?.slots.map((slot) => ({
         ...slot,
         selected: slot.items.find((item) => item.groups.every((group) => parts.groups.some((existing) => plainId(existing) === group)))?.id ?? '',
       })) ?? [],
+    }];
+  });
+}
+
+function describeArchivedShips(player) {
+  return list(player, 'ArchivedShipOwnership').flatMap((entry, index) => {
+    const ownership = read(entry, 'Ownership');
+    const scene = sceneOf(ownership);
+    if (!scene) return [];
+    const resource = read(ownership, 'Resource');
+    return [{
+      index, scene, family: modelFamily(scene),
+      name: text(read(entry, 'ArchivedName')) || text(read(ownership, 'Name')),
+      grade: text(read(read(entry, 'ArchivedInventoryClass'), 'InventoryClass')),
+      seed: text(list(resource, 'Seed')[1]),
     }];
   });
 }
@@ -110,10 +152,12 @@ function freeShipSlot(player) {
 function describeRareDesigns(player) {
   const ships = list(player, 'ShipOwnership');
   const frames = ships.map(donorFrame);
+  const archived = describeArchivedShips(player);
   return {
     available: freeShipSlot(player) !== -1,
-    designs: rareDesigns.map(({ id, name, detail, frame }) => ({
+    designs: rareDesigns.map(({ id, name, detail, frame, scene }) => ({
       id, name, detail,
+      archived: archived.filter((entry) => entry.scene === scene).map(({ index, name }) => ({ index, name })),
       donors: frames.flatMap((candidate, index) => candidate === frame ? [index] : []),
     })),
   };
@@ -124,7 +168,8 @@ function rareShipSelection(document, { context, id, donor }) {
   const design = rareDesigns.find((entry) => entry.id === id);
   const source = ownedShip(player, donor);
   if (!design || donorFrame(source) !== design.frame) throw new Error('Elige una nave base con tecnología compatible con el diseño.');
-  return { player, design, source };
+  const owned = describeArchivedShips(player).find((entry) => entry.scene === design.scene && /^0x[0-9a-f]{1,16}$/i.test(entry.seed));
+  return { player, design: owned ? { ...design, seed: owned.seed } : design, source };
 }
 
 function designEdits(resource, design) {
@@ -186,27 +231,35 @@ function describeFreighter(player) {
   const resource = read(player, 'CurrentFreighter');
   const scene = text(read(resource, 'Filename')).replace(/\\/g, '/').toUpperCase();
   if (!scene) return null;
+  const inventory = read(player, 'FreighterInventory');
+  const technology = read(player, 'FreighterInventory_TechOnly');
+  const cargo = read(player, 'FreighterInventory_Cargo') ?? inventory;
   return {
     scene,
     name: text(read(player, 'PlayerFreighterName')),
     canRename: Boolean(fieldKey(player, 'PlayerFreighterName')),
     family: scene.includes('PIRATEFREIGHTER') ? 'Carguero pirata' : 'Carguero',
-    grade: text(read(read(read(player, 'FreighterInventory'), 'Class'), 'InventoryClass')),
+    grade: text(read(read(inventory, 'Class'), 'InventoryClass')),
     seed: text(list(resource, 'Seed')[1]),
     homeSeed: text(list(player, 'CurrentFreighterHomeSystemSeed')[1]),
+    stats: baseStats(freighterInventories(player), freighterStatLabels),
+    cargo: list(cargo, 'ValidSlotIndices').length,
+    technology: list(technology, 'ValidSlotIndices').length,
   };
 }
 
-function updateFreighter(document, { context, name, grade, seed, homeSeed }) {
+function freighterInventories(player) {
+  return ['FreighterInventory', 'FreighterInventory_TechOnly', 'FreighterInventory_Cargo'].map((key) => read(player, key)).filter(isRecord);
+}
+
+function updateFreighter(document, { context, name, grade, seed, homeSeed, stats }) {
   const player = playerContext(document, context);
   const current = describeFreighter(player);
   if (!current) throw new Error('Esta partida no tiene un carguero disponible.');
   const edits = [];
   if (name != null && name !== current.name) edits.push([player, 'PlayerFreighterName', checkedName(name)]);
   if (grade != null && grade !== current.grade) {
-    if (!['C', 'B', 'A', 'S'].includes(grade)) throw new Error('Clase de carguero inválida.');
-    const inventoryClass = read(read(player, 'FreighterInventory'), 'Class');
-    edits.push([inventoryClass, 'InventoryClass', grade]);
+    edits.push(...inventoryClassEdits(freighterInventories(player), grade));
   }
   const resource = read(player, 'CurrentFreighter');
   if (seed != null && seed !== current.seed) edits.push([resource, 'Seed', checkedSeed(resource, 'Seed', seed)]);
@@ -214,6 +267,7 @@ function updateFreighter(document, { context, name, grade, seed, homeSeed }) {
     const key = 'CurrentFreighterHomeSystemSeed';
     edits.push([player, key, checkedSeed(player, key, homeSeed)]);
   }
+  edits.push(...statEdits(freighterInventories(player), freighterStatLabels, stats));
   return applyEdits(document, edits);
 }
 
@@ -228,18 +282,7 @@ function updateShip(document, catalog, { context, index, name, grade, seed, pres
   if (grade != null && grade !== read(inventoryClass, 'InventoryClass')) {
     edits.push(...inventoryClassEdits(shipInventories(ship), grade));
   }
-  if (stats != null) {
-    const existing = new Map(baseStats(ship).map(({ id, value }) => [id, value]));
-    if (!isRecord(stats)) throw new Error('Indica bonificaciones base válidas.');
-    for (const [id, value] of Object.entries(stats)) {
-      if (!existing.has(id) || typeof value !== 'number' || value < 0 || !Number.isFinite(Math.fround(value))) throw new Error('Introduce una bonificación base válida.');
-      if (existing.get(id) === value) continue;
-      for (const inventory of shipInventories(ship)) {
-        const entry = list(inventory, 'BaseStatValues').find((row) => plainId(read(row, 'BaseStatID')) === id);
-        if (entry) edits.push([entry, 'Value', Math.fround(value)]);
-      }
-    }
-  }
+  edits.push(...statEdits(shipInventories(ship), shipStatLabels, stats));
   if (preset != null) {
     const selected = catalog.seeds.find((entry) => entry.id === preset && entry.scene === scene);
     if (!selected) throw new Error('Selecciona una nave de la misma familia que el diseño.');
@@ -354,20 +397,30 @@ function describeFrigates(player) {
     name: text(read(frigate, 'CustomName')),
     kind: text(read(read(frigate, 'FrigateClass'), 'FrigateClass')),
     race: text(read(read(frigate, 'Race'), 'AlienRace')),
-    expeditions: integer(read(frigate, 'TotalNumberOfExpeditions')),
+    grade: text(read(read(frigate, 'InventoryClass'), 'InventoryClass')),
+    ...Object.fromEntries(Object.entries(frigateHistory).map(([key, field]) => [key, integer(read(frigate, field))])),
+    damage: integer(read(frigate, 'DamageTaken')),
     seed: text(list(frigate, 'ResourceSeed')[1]),
     traits: list(frigate, 'TraitIDs').map(text),
     stats: list(frigate, 'Stats').map(integer),
   }] : []);
 }
 
-function updateFrigate(document, { context, index, name, seed, traits, stats }) {
+function updateFrigate(document, { context, index, name, seed, traits, stats, grade, expeditions, successes, failures }) {
   const player = playerContext(document, context);
   const frigate = list(player, 'FleetFrigates')[Number.isInteger(index) ? index : -1];
   if (!isRecord(frigate)) throw new Error('La fragata seleccionada ya no está disponible.');
   const edits = [];
   if (name != null && name !== read(frigate, 'CustomName')) edits.push([frigate, 'CustomName', checkedName(name)]);
   if (seed != null && seed !== list(frigate, 'ResourceSeed')[1]) edits.push([frigate, 'ResourceSeed', checkedSeed(frigate, 'ResourceSeed', seed)]);
+  const currentClass = read(frigate, 'InventoryClass');
+  if (grade != null && grade !== read(currentClass, 'InventoryClass')) edits.push([currentClass, 'InventoryClass', classValue(grade)]);
+  for (const [key, value] of Object.entries({ expeditions, successes, failures })) {
+    if (value == null) continue;
+    const field = frigateHistory[key];
+    if (!Number.isInteger(value) || value < 0 || value > 2147483647) throw new Error('Los contadores de la fragata deben ser enteros no negativos.');
+    if (value !== integer(read(frigate, field))) edits.push([frigate, field, value]);
+  }
   if (traits != null) {
     const existing = list(frigate, 'TraitIDs');
     if (!Array.isArray(traits) || traits.length !== existing.length || traits.some((id, i) => id !== existing[i] && id !== '^' && !identifier(id))) {
@@ -386,4 +439,4 @@ function updateFrigate(document, { context, index, name, seed, traits, stats }) 
   return applyEdits(document, edits);
 }
 
-module.exports = { describeShips, describeRareDesigns, describeCorvettes, describeFreighter, describeFrigates, addRareShip, applyRareDesign, updateShip, updateCorvette, updateFreighter, updateFrigate, blueprint, importBlueprint };
+module.exports = { describeShips, describeArchivedShips, describeRareDesigns, describeCorvettes, describeFreighter, describeFrigates, addRareShip, applyRareDesign, updateShip, updateCorvette, updateFreighter, updateFrigate, blueprint, importBlueprint };

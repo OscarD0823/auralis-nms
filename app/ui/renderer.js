@@ -143,11 +143,15 @@ function overview() {
   ];
   const files = [state.slot, state.account].filter(Boolean);
   const featured = state.featured;
+  const origin = state.hangarProfile;
   const photo = featured?.photo ? `<img class="featured-photo" src="${esc(featured.photo)}" alt="${esc(featured.name)}">` : '';
   const artwork = featured && !photo ? `<div class="featured-art" aria-hidden="true">${icon(routes[featured.kind][1])}</div>` : '';
-  const caption = featured ? `<div class="featured-caption"><p class="eyebrow">${esc([featured.family, featured.details].filter(Boolean).join(' · '))}</p><h2>${esc(featured.name)}</h2></div>` : '<p>Tu partida, tu flota y tus mods en un mismo espacio.</p>';
-  const controls = featured ? `<div class="featured-tools">${button(featured.photo ? 'Cambiar foto' : 'Añadir foto', { action: 'hangar:photo', glyph: 'upload', css: 'quiet small' })}${state.featuredCount > 1 ? button('Ver otra', { action: 'hangar:next', glyph: 'arrow', css: 'quiet small' }) : ''}</div>` : '';
-  return `<div class="hero${featured ? ' featured' : ''}">${photo}${artwork}<div class="hero-content"><h1>Hangar</h1>${caption}<div class="actions">${button('Abrir guardado', { action: 'open:file', glyph: 'folder', css: 'primary' })}${button(demoLoaded ? 'Ver la flota de ejemplo' : 'Ver demostración', demoLoaded ? { nav: 'ships', css: 'quiet' } : { action: 'open:demo', css: 'quiet' })}</div></div>${controls}</div>
+  const details = [featured?.family, featured?.details, featured?.archived ? 'Archivada' : featured?.active ? 'Nave activa' : ''];
+  const source = origin ? `<p class="featured-source" title="${esc(origin.label)}">${esc(origin.profile)} · ${esc(origin.name)} · ${esc(fmtDate(origin.modified))}</p>` : '';
+  const caption = featured ? `<div class="featured-caption"><p class="eyebrow">${esc(details.filter(Boolean).join(' · '))}</p><h2>${esc(featured.name)}</h2>${source}</div>` : '<p>Tu partida, tu flota y tus mods en un mismo espacio.</p>';
+  const controls = featured ? `<div class="featured-tools">${origin ? button('Actualizar del juego', { action: 'hangar:refresh', glyph: 'refresh', css: 'quiet small' }) : ''}${button(featured.photo ? 'Cambiar foto' : 'Añadir foto', { action: 'hangar:photo', glyph: 'upload', css: 'quiet small' })}${state.featuredCount > 1 ? button('Ver otra', { action: 'hangar:next', glyph: 'arrow', css: 'quiet small' }) : ''}</div>` : '';
+  const open = origin ? button('Abrir perfil del juego', { action: 'hangar:open-profile', glyph: 'folder', css: 'primary' }) : button('Abrir guardado', { action: 'open:file', glyph: 'folder', css: 'primary' });
+  return `<div class="hero${featured ? ' featured' : ''}">${photo}${artwork}<div class="hero-content"><h1>Hangar</h1>${caption}<div class="actions">${open}${button(demoLoaded ? 'Ver la flota de ejemplo' : 'Ver demostración', demoLoaded ? { nav: 'ships', css: 'quiet' } : { action: 'open:demo', css: 'quiet' })}</div></div>${controls}</div>
     <div class="section-head"><h2>Espacio de trabajo</h2><div class="actions">${button('Ver carguero', { nav: 'freighter', glyph: 'hangar', css: 'text small' })}${button('Ver fragatas', { nav: 'frigates', glyph: 'arrow', css: 'text small' })}</div></div>
     <div class="tiles">${cards.map(([id, caption]) => `<button type="button" class="tile" data-nav="${id}">${icon(routes[id][1])}<span class="tile-arrow">${icon('corner')}</span><strong>${routes[id][0]}</strong><small>${esc(caption)}</small></button>`).join('')}</div>
     <div class="section-head"><h2>Archivos</h2>${state.backup ? `<span class="flag ok">${icon('check')}Respaldo de ${state.backup.count} ${state.backup.count === 1 ? 'archivo' : 'archivos'} · ${esc(fmtDate(Date.parse(state.backup.created)))}</span>` : ''}</div>${state.backupError ? `<div class="inline-note">${icon('info')}<span>${esc(state.backupError)}</span></div>` : ''}<div class="panel file-panel"><div class="file-panel-stack">${files.length ? files.map((file) => `<strong title="${esc(file.filename)}">${esc(file.filename)} ${file.dirty ? '<span class="flag pending">· Borrador</span>' : ''}</strong>`).join('') : '<strong>Elige un perfil o abre una copia local</strong><span class="muted">Partidas de PC y cuentas en formato HG o JSON</span>'}</div><div class="actions">${button('Buscar perfiles', { action: 'discover:local', glyph: 'search', css: 'small' })}${button('Elegir carpeta', { action: 'discover:folder', glyph: 'folder', css: 'small quiet' })}${button('Abrir cuenta', { action: 'open:file', data: { purpose: 'account' }, css: 'small quiet' })}</div></div>
@@ -215,6 +219,14 @@ function selected(rows, key) {
   return current;
 }
 
+function statFields(stats) {
+  return stats.map(({ id, label, value }) => field(label, `bonus.${id}`, value, { type: 'number', extra: `min="${Math.min(0, value)}" step="any" required` })).join('');
+}
+
+function gradeField(value) {
+  return value ? `<label>Clase<select class="field" name="grade">${['C', 'B', 'A', 'S'].map((grade) => option(grade, grade, value)).join('')}</select></label>` : '';
+}
+
 function rareShipForm() {
   const { available, designs } = state.rareShips;
   const current = designs.find((design) => design.id === ui.rareDesign) ?? designs[0];
@@ -225,27 +237,36 @@ function rareShipForm() {
     : 'Aplica el aspecto a tu nave o añade una nueva con la tecnología de la nave base y el cargamento vacío.';
   return `<form class="panel panel-pad form-section" id="rare-ship-form">
     <div class="editor-title"><h2>Añadir nave rara</h2><p class="muted tiny">${esc(message)}</p></div>
+    ${current.archived.length ? `<p class="inline-note">En tu archivo · ${esc(current.archived.map((ship) => ship.name || current.name).join(', '))}</p>` : ''}
     <div class="form-grid"><label>Diseño<select class="field" name="rare-design" id="rare-design">${designs.map((design) => option(design.id, [design.name, design.detail].filter(Boolean).join(' · '), current.id)).join('')}</select></label>
     <label>Nave base<select class="field" name="donor" required ${donors.length ? '' : 'disabled'}>${donors.length ? donors.map((ship) => option(ship.index, ship.name || ship.family, current.donors.includes(ui.ship) ? ui.ship : donors[0].index)).join('') : '<option value="">Sin nave compatible</option>'}</select></label></div>
     <div class="actions form-submit"><button class="button primary" type="submit" value="add" ${available && donors.length ? '' : 'disabled'}>${icon('plus')}Añadir al hangar</button>
     <button class="button quiet" type="submit" value="apply" ${donors.length ? '' : 'disabled'}>Aplicar apariencia</button></div></form>`;
 }
 
+function archivedShips() {
+  if (!state.archivedShips.length) return '';
+  const rows = state.archivedShips.map(({ index, name, family, seed, grade }) => `<div class="blueprint-row"><span><strong>${esc(name || `Nave archivada ${index + 1}`)}</strong><small class="muted">${esc([family, grade && `Clase ${grade}`, seed].filter(Boolean).join(' · '))}</small></span></div>`).join('');
+  return `<section class="panel panel-pad form-section" id="archived-ships"><div class="editor-title"><h2>Archivo de naves</h2><p class="muted tiny">Recupera estas naves en el terminal de gestión de la flota, en el puente de tu carguero.</p></div>
+  <div class="actions">${button('Archivo en No Man’s Sky', { action: 'resource:open', data: { id: 'archive' }, glyph: 'corner', css: 'quiet small' })}${button('Buitre de hierro · Adrift', { action: 'resource:open', data: { id: 'adrift' }, glyph: 'corner', css: 'quiet small' })}</div><div class="blueprint-results">${rows}</div></section>`;
+}
+
 function ships() {
-  const title = pageHeading('Naves', 'Edita el aspecto, la clase y las bonificaciones de tu flota.', (state.ships.length ? button('Añadir nave rara', { local: 'rare-jump', glyph: 'plus' }) : '') + liveButton() + openSlot());
+  const archive = state.archivedShips.length ? button('Archivo de naves', { local: 'archive-jump', glyph: 'fleet' }) : '';
+  const title = pageHeading('Naves', 'Edita el aspecto, la clase y las bonificaciones de tu flota.', archive + (state.ships.length ? button('Añadir nave rara', { local: 'rare-jump', glyph: 'plus' }) : '') + liveButton() + openSlot());
   const ship = selected(state.ships, 'ship');
-  if (!ship) return title + fileStrip('slot') + empty('ship', state.slot ? 'Este guardado no tiene naves disponibles' : 'Abre una partida para ver tus naves', 'El editor usa las naves que aparecen en la ranura seleccionada.', openSlot());
+  if (!ship) return title + fileStrip('slot') + archivedShips() + empty('ship', state.slot ? 'Sin naves desplegadas' : 'Abre una partida para ver tus naves', 'El editor usa las naves que aparecen en la ranura seleccionada.', openSlot());
   const compatible = state.catalog.seeds.filter((entry) => entry.scene === ship.scene);
   const parts = ship.slots.map((slot) => `<label>${esc(slot.label)}<select class="field" name="part.${esc(slot.id)}">${option('', 'Conservar pieza actual', slot.selected)}${slot.items.map((item) => option(item.id, item.id, slot.selected)).join('')}</select></label>`).join('');
-  const stats = ship.stats.map(({ id, label, value }) => field(label, `bonus.${id}`, value, { type: 'number', extra: `min="${Math.min(0, value)}" step="any" required` })).join('');
+  const stats = statFields(ship.stats);
   const shipList = state.ships.map((row) => pick(row.name || `${row.family} ${row.index + 1}`, row.family, row.index === ship.index, 'ship', row.index, row.grade ? `<span class="grade">${esc(row.grade)}</span>` : '')).join('');
   return `${title}${fileStrip('slot')}<div class="split"><div class="panel"><div class="panel-header"><h2>Hangar</h2><span class="dim">${state.ships.length}</span></div><div class="item-picker">${shipList}</div></div>
-    <form class="panel panel-pad" id="ship-form"><div class="editor-title"><h2>${esc(ship.name || ship.family)}</h2><p class="mono dim">${esc(ship.scene)}</p></div><div class="form-grid">${field('Nombre', 'name', ship.name, { extra: 'maxlength="60"' })}${ship.grade ? `<label>Clase<select class="field" name="grade">${['C', 'B', 'A', 'S'].map((grade) => option(grade, grade, ship.grade)).join('')}</select></label>` : ''}${ship.seed && ship.family !== 'Corbeta' ? field('Semilla de apariencia', 'seed', ship.seed, { cls: 'span', extra: 'pattern="0[xX][0-9A-Fa-f]{1,16}" required' }) : ''}</div>
+    <form class="panel panel-pad" id="ship-form"><div class="editor-title"><h2>${esc(ship.name || ship.family)}</h2><p class="mono dim">${esc(ship.scene)}</p></div><div class="form-grid">${field('Nombre', 'name', ship.name, { extra: 'maxlength="60"' })}${gradeField(ship.grade)}${ship.seed && ship.family !== 'Corbeta' ? field('Semilla de apariencia', 'seed', ship.seed, { cls: 'span', extra: 'pattern="0[xX][0-9A-Fa-f]{1,16}" required' }) : ''}</div>
     ${ship.family === 'Corbeta' ? `<div class="form-section"><p class="muted tiny">La estructura de esta nave se edita en el taller de corbetas.</p><div class="form-submit">${button('Abrir corbetas', { nav: 'corvettes', glyph: 'blocks', css: 'small' })}</div></div>` : ''}
     ${parts ? `<div class="form-section"><h3>Piezas de fabricación</h3><div class="form-grid three">${parts}</div></div>` : ''}
     ${compatible.length ? `<div class="form-section"><h3>Diseños de esta familia</h3><div class="form-grid"><label>Aplicar semilla<select class="field" name="preset">${option('', 'Mantener la semilla', '')}${compatible.map((entry) => option(entry.id, entry.name, '')).join('')}</select></label></div></div>` : ''}
     ${stats ? `<div class="form-section"><h3>Bonificaciones base</h3><div class="form-grid">${stats}</div></div>` : ''}
-    <div class="actions form-submit"><button class="button primary" type="submit">${icon('check')}Actualizar borrador</button>${button('Consultar semillas', { action: 'resource:open', data: { id: 'seeds' }, glyph: 'corner', css: 'quiet' })}${state.inventories.some((item) => item.id === `ship-${ship.index}`) ? button('Ranuras supercargadas', { local: 'open-inventory', data: { id: `ship-${ship.index}` }, glyph: 'chip', css: 'quiet' }) : ''}</div></form></div>${rareShipForm()}`;
+    <div class="actions form-submit"><button class="button primary" type="submit">${icon('check')}Actualizar borrador</button>${button('Consultar semillas', { action: 'resource:open', data: { id: 'seeds' }, glyph: 'corner', css: 'quiet' })}${state.inventories.some((item) => item.id === `ship-${ship.index}`) ? button('Ranuras supercargadas', { local: 'open-inventory', data: { id: `ship-${ship.index}` }, glyph: 'chip', css: 'quiet' }) : ''}</div></form></div>${rareShipForm()}${archivedShips()}`;
 }
 
 function partList(corvette, catalog) {
@@ -270,13 +291,16 @@ function corvettes() {
 }
 
 function freighter() {
-  const title = pageHeading('Carguero', 'Consulta el carguero de tu partida y edita su nombre, clase o semillas en el borrador.', liveButton() + openSlot());
+  const title = pageHeading('Carguero', 'Edita la clase, el aspecto y las bonificaciones de tu carguero.', liveButton() + openSlot());
   const freighter = state.freighter;
   if (!freighter) return title + fileStrip('slot') + empty('hangar', state.slot ? 'Este contexto no tiene carguero' : 'Abre una partida con carguero', 'El carguero se lee del contexto seleccionado.', openSlot());
   const name = freighter.canRename ? field('Nombre', 'name', freighter.name, { extra: 'maxlength="60" placeholder="Nombre generado por el juego"' }) : '';
-  const grade = freighter.grade ? `<label>Clase<select class="field" name="grade">${['C', 'B', 'A', 'S'].map((value) => option(value, value, freighter.grade)).join('')}</select></label>` : '';
   const seedField = (label, key) => freighter[key] ? field(label, key, freighter[key], { extra: 'pattern="0[xX][0-9A-Fa-f]{1,16}" required' }) : '';
-  return `${title}${fileStrip('slot')}<div class="panel panel-pad"><form id="freighter-form"><div class="editor-title"><h2>${esc(freighter.name || freighter.family)}</h2><p class="mono dim">${esc(freighter.scene)}</p></div><div class="form-grid">${name}${grade}${seedField('Semilla de apariencia', 'seed')}${seedField('Semilla del sistema de origen', 'homeSeed')}</div><div class="actions form-submit"><button class="button primary" type="submit">${icon('check')}Actualizar borrador</button>${button('Ver tecnologías del carguero', { local: 'freighter-modules', glyph: 'chip', css: 'quiet' })}</div></form></div>`;
+  const stats = statFields(freighter.stats);
+  const capacity = [freighter.cargo && `${freighter.cargo} ranuras de carga`, freighter.technology && `${freighter.technology} de tecnología`].filter(Boolean).join(' · ');
+  const charge = state.inventories.some((item) => item.id === 'freighter') ? button('Ranuras supercargadas', { local: 'open-inventory', data: { id: 'freighter' }, glyph: 'chip', css: 'quiet' }) : '';
+  return `${title}${fileStrip('slot')}<div class="panel panel-pad"><form id="freighter-form"><div class="editor-title"><h2>${esc(freighter.name || freighter.family)}</h2><p class="muted tiny">${esc(capacity)}</p></div><div class="form-grid">${name}${gradeField(freighter.grade)}${seedField('Semilla de apariencia', 'seed')}${seedField('Semilla del sistema de origen', 'homeSeed')}</div>
+  ${stats ? `<div class="form-section"><h3>Bonificaciones base</h3><div class="form-grid">${stats}</div></div>` : ''}<div class="actions form-submit"><button class="button primary" type="submit">${icon('check')}Actualizar borrador</button>${charge}${button('Ver tecnologías del carguero', { local: 'freighter-modules', glyph: 'chip', css: 'quiet' })}${button('Ver fragatas', { nav: 'frigates', glyph: 'fleet', css: 'quiet' })}</div></form></div>`;
 }
 
 function frigates() {
@@ -284,11 +308,15 @@ function frigates() {
   const frigate = selected(state.frigates, 'frigate');
   if (!frigate) return title + fileStrip('slot') + empty('fleet', state.slot ? 'Esta partida no tiene fragatas' : 'Abre una partida con una flota', 'Las fragatas reclutadas aparecerán aquí.', openSlot());
   const label = { Combat: 'Combate', Exploration: 'Exploración', Mining: 'Industria', Trade: 'Comercio', Support: 'Apoyo' };
-  const items = state.frigates.map((row) => pick(row.name || `Fragata ${row.index + 1}`, label[row.kind] ?? row.kind, row.index === frigate.index, 'frigate', row.index)).join('');
+  const items = state.frigates.map((row) => pick(row.name || `Fragata ${row.index + 1}`, label[row.kind] ?? row.kind, row.index === frigate.index, 'frigate', row.index,
+    row.grade ? `<span class="grade">${esc(row.grade)}</span>` : '')).join('');
   const traits = frigate.traits.map((id, position) => field(`Rasgo ${position + 1}`, 'trait', id, { extra: 'maxlength="65"' })).join('');
   const editable = frigate.stats.length > 0 && frigate.stats.every((value) => value !== null);
   const stats = editable ? frigate.stats.map((value, position) => field(`Estadística ${position + 1}`, 'stat', value, { type: 'number', extra: 'step="1" required' })).join('') : '';
-  return `${title}${fileStrip('slot')}<div class="split"><div class="panel"><div class="panel-header"><h2>Flota</h2><span class="dim">${state.frigates.length}</span></div><div class="item-picker">${items}</div></div><form class="panel panel-pad" id="frigate-form"><div class="editor-title"><h2>${esc(frigate.name || `Fragata ${frigate.index + 1}`)}</h2><p class="muted tiny">${esc([label[frigate.kind] ?? frigate.kind, frigate.race, frigate.expeditions == null ? '' : `${frigate.expeditions} expediciones de flota`].filter(Boolean).join(' · '))}</p></div><div class="form-grid">${field('Nombre', 'name', frigate.name, { extra: 'maxlength="60"' })}${frigate.seed ? field('Semilla de aspecto', 'seed', frigate.seed, { extra: 'required pattern="0[xX][0-9A-Fa-f]{1,16}"' }) : ''}</div>${traits ? `<div class="form-section"><h3>Rasgos guardados</h3><div class="form-grid three">${traits}</div></div>` : ''}${stats ? `<div class="form-section"><h3>Estadísticas base</h3><div class="form-grid three">${stats}</div></div>` : ''}<div class="actions form-submit"><button class="button primary" type="submit">${icon('check')}Actualizar borrador</button></div></form></div>`;
+  const history = Object.entries({ expeditions: 'Expediciones completadas', successes: 'Eventos exitosos', failures: 'Eventos fallidos' }).map(([id, name]) => frigate[id] == null ? '' : field(name, id, frigate[id], { type: 'number', extra: 'min="0" max="2147483647" step="1" required' })).join('');
+  const damage = frigate.damage === null ? '' : frigate.damage === 0 ? 'Sin daños registrados' : 'Con daños registrados';
+  return `${title}${fileStrip('slot')}<div class="split"><div class="panel"><div class="panel-header"><h2>Flota</h2><span class="dim">${state.frigates.length}</span></div><div class="item-picker">${items}</div></div><form class="panel panel-pad" id="frigate-form"><div class="editor-title"><h2>${esc(frigate.name || `Fragata ${frigate.index + 1}`)}</h2><p class="muted tiny">${esc([label[frigate.kind] ?? frigate.kind, frigate.race, damage].filter(Boolean).join(' · '))}</p></div><div class="form-grid">${field('Nombre', 'name', frigate.name, { extra: 'maxlength="60"' })}${gradeField(frigate.grade)}${frigate.seed ? field('Semilla de aspecto', 'seed', frigate.seed, { extra: 'required pattern="0[xX][0-9A-Fa-f]{1,16}"' }) : ''}</div>
+    ${history ? `<div class="form-section"><h3>Historial de expediciones</h3><div class="form-grid three">${history}</div></div>` : ''}${traits ? `<div class="form-section"><h3>Rasgos guardados</h3><div class="form-grid three">${traits}</div></div>` : ''}${stats ? `<div class="form-section"><h3>Estadísticas base</h3><div class="form-grid three">${stats}</div></div>` : ''}<div class="actions form-submit"><button class="button primary" type="submit">${icon('check')}Actualizar borrador</button></div></form></div>`;
 }
 
 function settlements() {
@@ -465,6 +493,7 @@ document.addEventListener('click', (event) => {
     if (local === 'reward-page') ui.page += data.delta;
     if (local === 'ship') ui.ship = data.id;
     if (local === 'rare-jump') { document.querySelector('#rare-design')?.focus(); return; }
+    if (local === 'archive-jump') { document.querySelector('#archived-ships')?.scrollIntoView({ block: 'start' }); return; }
     if (local === 'settlement') ui.settlement = data.id;
     if (local === 'open-inventory') { ui.inventory = data.id; navigate('technology'); return; }
     if (local === 'corvette') { ui.corvette = data.id; ui.part = null; ui.partSearch = ''; }
@@ -530,10 +559,10 @@ document.addEventListener('submit', (event) => {
   const form = event.target;
   if (!(form instanceof HTMLFormElement) || pending) return;
   const data = new FormData(form);
+  const statsBonus = () => Object.fromEntries([...data.entries()].filter(([key]) => key.startsWith('bonus.')).map(([key, value]) => [key.slice(6), Number(value)]));
   if (form.id === 'ship-form') {
     const parts = Object.fromEntries([...data.entries()].filter(([key]) => key.startsWith('part.')).map(([key, value]) => [key.slice(5), value]));
-    const stats = Object.fromEntries([...data.entries()].filter(([key]) => key.startsWith('bonus.')).map(([key, value]) => [key.slice(6), Number(value)]));
-    void run('ship:update', { index: ui.ship, name: data.get('name'), grade: data.get('grade'), seed: data.get('seed'), preset: data.get('preset') || undefined, parts, stats });
+    void run('ship:update', { index: ui.ship, name: data.get('name'), grade: data.get('grade'), seed: data.get('seed'), preset: data.get('preset') || undefined, parts, stats: statsBonus() });
   } else if (form.id === 'rare-ship-form') {
     const donor = data.get('donor');
     if (donor != null && donor !== '') {
@@ -544,14 +573,15 @@ document.addEventListener('submit', (event) => {
     const values = Object.fromEntries([...data.entries()].map(([key, value]) => [key, Number(value)]));
     void run('settlement:update', { index: ui.settlement, values });
   } else if (form.id === 'freighter-form') {
-    void run('freighter:update', { name: data.get('name'), grade: data.get('grade'), seed: data.get('seed'), homeSeed: data.get('homeSeed') });
+    void run('freighter:update', { name: data.get('name'), grade: data.get('grade'), seed: data.get('seed'), homeSeed: data.get('homeSeed'), stats: statsBonus() });
   } else if (form.id === 'part-form') {
     const position = data.getAll('position').map(Number);
     void run('corvette:update', { index: ui.corvette, partIndex: ui.part, part: data.get('part'), position: position.length ? position : undefined });
   } else if (form.id === 'frigate-form') {
     const traits = data.getAll('trait');
     const stats = data.getAll('stat').map(Number);
-    void run('frigate:update', { index: ui.frigate, name: data.get('name'), seed: data.get('seed'), traits: traits.length ? traits : undefined, stats: stats.length ? stats : undefined });
+    const history = Object.fromEntries(['expeditions', 'successes', 'failures'].filter((key) => data.has(key)).map((key) => [key, Number(data.get(key))]));
+    void run('frigate:update', { index: ui.frigate, name: data.get('name'), grade: data.get('grade'), seed: data.get('seed'), traits: traits.length ? traits : undefined, stats: stats.length ? stats : undefined, ...history });
   } else if (form.id === 'catalog-form') {
     void run('catalog:import', { version: data.get('version') });
   } else if (form.id === 'module-form') {

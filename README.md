@@ -6,7 +6,9 @@ Editor de guardados y gestor de mods para No Man’s Sky en Windows, desarrollad
 
 Descarga el ZIP de Windows x64, extráelo y ejecuta **Auralis NMS.exe** en su carpeta. En **Hangar → Ver demostración** puedes recorrer el editor con datos de ejemplo. [Descargar Auralis NMS](https://github.com/OscarD0823/auralis-nms/releases/latest)
 
-El Hangar alterna entre naves, diseños de corbeta y el carguero de la partida reciente. Si hay un solo perfil local y todavía no seleccionaste una partida, usa la ranura más reciente. **Añadir foto** vincula una captura a la entrada mostrada y **Ver otra** avanza por la colección. Las capturas se guardan en los datos locales de Auralis.
+El Hangar lee directamente los guardados locales de Steam. Si seleccionaste una ranura, usa su archivo más reciente entre el autoguardado y el punto de restauración. Si aún no seleccionaste una y hay un solo perfil, abre su ranura más reciente. **Actualizar del juego** vuelve a leer el perfil y muestra la nave activa. **Ver otra** recorre las naves, corbetas, el carguero y las naves archivadas. **Añadir foto** vincula una captura local al aspecto de la nave que estás viendo.
+
+En **Naves → Archivo de naves** puedes consultar los diseños que ya guardaste, incluida su variante y semilla. Para recuperar una nave archivada en la partida, usa la terminal de gestión de flota en el puente del carguero. [Archivo de naves introducido en Worlds Part II](https://www.nomanssky.com/worlds-part-ii-update/)
 
 Para abrir tus archivos, usa **Buscar perfiles** o **Abrir guardado**. En Steam para PC, los perfiles suelen estar en `%APPDATA%\HelloGames\NMS`. Puedes cargar a la vez una partida y el archivo `accountdata.hg` de su cuenta. Si la partida contiene un contexto de expedición compatible, el selector del editor permite trabajar en ese contexto.
 
@@ -15,8 +17,8 @@ Para abrir tus archivos, usa **Buscar perfiles** o **Abrir guardado**. En Steam 
 | Recompensas | Consultar qué premios están registrados en la cuenta y cuáles se reclamaron en la partida del mismo perfil. Preparar altas por separado, por expedición o en lote. El catálogo inicial contiene 435 drops y 293 entradas de las expediciones 1 a 23. |
 | Naves | Editar nombre, clase, bonificaciones base y semilla. Añadir diseños raros en una plaza libre o aplicar su aspecto a una nave compatible. Elegir variantes Calamar y Royal en naves Exóticas. Cambiar piezas compatibles de fabricación. |
 | Corbetas | Editar las piezas de una corbeta existente, mover piezas en tres ejes e importar o exportar su plano. Las sustituciones de módulos se eligen dentro de la categoría de la pieza. La importación necesita una corbeta de destino ya construida. |
-| Carguero | Consultar y editar el nombre, la clase y las semillas de apariencia y del sistema de origen. Abrir las mejoras del carguero desde su ficha. |
-| Fragatas | Editar nombre, semilla, rasgos y estadísticas de las fragatas que pertenecen a la flota del carguero. |
+| Carguero | Editar nombre, clase, semillas y bonificaciones base de hipermotor y flota. Consultar espacios de tecnología y carga y abrir las ranuras supercargadas y los módulos desde su ficha. |
+| Fragatas | Editar nombre, clase, semilla, rasgos, estadísticas y contadores de expediciones. Consultar el estado de daños de cada fragata. |
 | Asentamientos | Editar población, felicidad, productividad, mantenimiento y deuda de los asentamientos que administras. |
 | Tecnologías | Añadir y retirar supercarga en casillas disponibles y desbloquear planos por categoría o individualmente. |
 | Módulos | Consultar y cambiar la semilla de las mejoras instaladas en el exotraje, las naves, las multiherramientas, el carguero y las exonaves. El editor conserva la posición y la familia del módulo. |

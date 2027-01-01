@@ -11,7 +11,7 @@ const padKeys = {
   a: 'F7', b: 'F8', x: 'F9', rb: 'F11', mode: 'F12',
 };
 const padAccelerator = (key) => `Control+Shift+${key}`;
-const panelHeight = (input) => input === 'gamepad' ? 609 : 520;
+const panelHeight = (input) => input === 'gamepad' ? 640 : 551;
 
 async function createLivePanel({ owner, directory, icon, gameRoot, visible = true, controls }) {
   const gameControls = controls ?? createGameControls({ resources: process.resourcesPath, packaged: app.isPackaged });
@@ -121,7 +121,7 @@ async function createLivePanel({ owner, directory, icon, gameRoot, visible = tru
       return { message: await gameControls.connectPad(await gameRoot()) };
     },
     editor: ({ route }) => {
-      if (!['modules', 'ships', 'corvettes', 'freighter'].includes(route)) throw new Error('Sección desconocida.');
+      if (!['modules', 'ships', 'corvettes', 'freighter', 'frigates', 'settlements', 'technology'].includes(route)) throw new Error('Sección desconocida.');
       hide();
       if (visible) {
         if (owner.isMinimized()) owner.restore();

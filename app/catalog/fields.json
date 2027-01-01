@@ -23,6 +23,7 @@
   "VehicleCargo": "FA8",
   "FreighterInventory": "8ZP",
   "FreighterInventory_TechOnly": "0wS",
+  "FreighterInventory_Cargo": "FdP",
   "CurrentFreighter": "bIR",
   "CurrentFreighterHomeSystemSeed": "kYq",
   "PlayerFreighterName": "vxi",
@@ -31,6 +32,8 @@
   "WeaponInventory": "Kgt",
   "VehicleOwnership": "P;m",
   "ArchivedShipOwnership": "g33",
+  "ArchivedName": "O=l",
+  "ArchivedInventoryClass": "6rM",
   "Multitools": "SuJ",
   "ActiveMultioolIndex": "j3E",
   "Ownership": "b6M",
@@ -89,5 +92,7 @@
   "ResourceSeed": "SLc",
   "HomeSystemSeed": "@ui",
   "TotalNumberOfExpeditions": "5es",
-  "TotalNumberOfSuccessfulEvents": "v=L"
+  "TotalNumberOfSuccessfulEvents": "v=L",
+  "TotalNumberOfFailedEvents": "5VG",
+  "DamageTaken": "7hK"
 }

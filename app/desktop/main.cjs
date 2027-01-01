@@ -12,7 +12,7 @@ const mods = require('../core/mods.cjs');
 const modules = require('../core/modules.cjs');
 const { backupFile, backupFiles } = require('../core/backups.cjs');
 const { seedEntry, validateSeedBank, mergeSeedEntries, installedSeeds, parseSeedList, compareObserved } = require('../core/seeds.cjs');
-const { hangarContext, fleetEntries, nextFeatured } = require('../core/hangar.cjs');
+const { hangarContext, hangarCandidates, fleetEntries, nextFeatured } = require('../core/hangar.cjs');
 const { comparePi, piFamilies, piVersion } = require('../core/pi.cjs');
 const { readBounded, writeFileAtomically, publishCopy } = require('../core/files.cjs');
 const { demo } = require('../core/demo.cjs');
@@ -26,6 +26,8 @@ const { version } = require('../../package.json');
 const resources = {
   patches: 'https://www.nomanssky.com/release-log/',
   voyagers: 'https://www.nomanssky.com/voyagers-update/',
+  archive: 'https://www.nomanssky.com/worlds-part-ii-update/',
+  adrift: 'https://www.nomanssky.com/2024/05/expedition-thirteen-adrift/',
   seeds: 'https://www.nmseeds.club/Seeds/Search/ship.html',
   pi: 'https://github.com/zencq/Pi',
   twitch: 'https://cloud.nomanssky.com/twitch',
@@ -58,10 +60,9 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
     .catch((error) => error.code === 'ENOENT' ? { entries: [] } : { entries: [], error: 'No se pudo leer el banco de semillas local.' });
   const savedHangar = await readBounded(hangarFile, 65536).then((bytes) => JSON.parse(bytes.toString())).catch(() => ({}));
   const labels = new Map(Object.entries(savedHangar?.labels ?? {}).filter(([id, name]) => /^[a-f0-9]{24}$/.test(id) && typeof name === 'string' && name.length <= 60));
-  const previewFile = typeof recent?.slot === 'string' ? recent.slot : null;
-  const localSlot = active.size === 1 ? sources.find((file) => /^save\d*\.hg$/i.test(file.name))?.file : null;
-  let preview = previewFile ? await openDocument(previewFile).catch(() => null) : null;
-  if (preview?.kind !== 'slot') preview = localSlot ? await openDocument(localSlot).catch(() => null) : null;
+  const photoLinks = new Map(Object.entries(savedHangar?.photoLinks ?? {}).filter(([id, signature]) => /^[a-f0-9]{24}$/.test(id) && typeof signature === 'string' && /^[a-f0-9]{64}$/.test(signature)));
+  let preview = null;
+  let previewSource = null;
   const state = {
     account: null, slot: null, context: 'base', found: sources, accountSaved: unlockedFor(null),
     recent: { account: recent?.account, slot: recent?.slot }, backup: startup.completed.at(-1) ?? null, backupError: startup.errors[0] ?? '',
@@ -71,7 +72,11 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
   };
   let lastFeatured = typeof savedHangar?.last === 'string' ? savedHangar.last : '';
   let busy = false;
-  await loadFeatured(true);
+  if (!await readHangarProfile(sources) && typeof state.recent.slot === 'string') {
+    const previous = await openDocument(state.recent.slot).catch(() => null);
+    if (previous?.kind === 'slot') preview = previous;
+  }
+  await loadFeatured(true, { preferPhotos: true });
 
   Menu.setApplicationMenu(null);
   const win = new BrowserWindow({
@@ -118,6 +123,7 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
       },
       rewardLists: Object.fromEntries(Object.entries(GROUPS).map(([kind, key]) => [kind, Array.isArray(read(state.account?.settings, key))])),
       ships: player ? fleet.describeShips(player, state.catalog) : [],
+      archivedShips: player ? fleet.describeArchivedShips(player) : [],
       rareShips: player ? fleet.describeRareDesigns(player) : null,
       corvettes: player ? fleet.describeCorvettes(player) : [],
       freighter: player ? fleet.describeFreighter(player) : null,
@@ -129,6 +135,9 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
       seeds: state.seeds, seedError: state.seedError, comparison: state.comparison, piFamilies, piVersion,
       mods: state.modView,
       featured: state.featured, featuredCount: state.featuredCount,
+      hangarProfile: previewSource && !state.slot?.demo ? {
+        name: previewSource.name, profile: previewSource.profile, label: previewSource.label, modified: previewSource.modified,
+      } : null,
       found: state.found.map(({ name, profile, label, modified }, id) => ({ id, name, profile, label, modified })),
     };
   }
@@ -137,26 +146,52 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
     return path.join(photos, `${id}.jpg`);
   }
 
-  async function loadFeatured(advance = false) {
-    const selected = state.slot ?? preview;
-    const entries = fleetEntries(selected, state.slot ? state.context : hangarContext(selected), state.catalog);
+  async function rememberFeature() {
+    await writeFileAtomically(hangarFile, JSON.stringify({
+      last: lastFeatured, labels: Object.fromEntries(labels), photoLinks: Object.fromEntries(photoLinks),
+    }));
+  }
+
+  async function readHangarProfile(files, preferred = state.recent.slot) {
+    for (const candidate of hangarCandidates(files, preferred)) {
+      const document = await openDocument(candidate.file).catch(() => null);
+      if (document?.kind !== 'slot') continue;
+      preview = document;
+      previewSource = candidate;
+      return true;
+    }
+    return false;
+  }
+
+  async function loadFeatured(advance = false, { preferPhotos = false, showActive = false } = {}) {
+    const selected = state.slot?.demo ? state.slot : preview ?? state.slot;
+    const entries = fleetEntries(selected, selected === state.slot ? state.context : hangarContext(selected), state.catalog);
     const previous = state.featured?.id ?? lastFeatured;
-    const entry = !advance && entries.find((item) => item.id === previous) || nextFeatured(entries, previous);
+    const matchesPhoto = (entry) => !photoLinks.has(entry.id) || photoLinks.get(entry.id) === entry.appearance;
+    let choices = entries;
+    if (preferPhotos) {
+      const known = new Set(await fs.readdir(photos).catch(() => []));
+      const photographed = entries.filter((entry) => matchesPhoto(entry) && known.has(`${entry.id}.jpg`));
+      if (photographed.length) choices = photographed;
+    }
+    const requested = showActive ? entries.find((item) => item.active) : !advance && entries.find((item) => item.id === previous);
+    const entry = requested || nextFeatured(choices, previous);
     state.featuredCount = entries.length;
     if (!entry) {
       state.featured = null;
       return;
     }
-    const image = await readBounded(photoFile(entry.id), 3 * 1024 * 1024).catch(() => null);
+    const image = matchesPhoto(entry) ? await readBounded(photoFile(entry.id), 3 * 1024 * 1024).catch(() => null) : null;
     state.featured = {
       ...entry, name: entry.name === entry.family ? labels.get(entry.id) || entry.name : entry.name,
       photo: image ? `data:image/jpeg;base64,${image.toString('base64')}` : '',
     };
-    if (!selected?.file || lastFeatured === entry.id) return;
-    await writeFileAtomically(hangarFile, JSON.stringify({ last: entry.id, labels: Object.fromEntries(labels) })).catch((error) => {
+    if (!selected?.file || (lastFeatured === entry.id && (!image || photoLinks.has(entry.id)))) return;
+    if (image) photoLinks.set(entry.id, entry.appearance);
+    lastFeatured = entry.id;
+    await rememberFeature().catch((error) => {
       console.error('No se pudo recordar la nave destacada.', error.code ?? error.message);
     });
-    lastFeatured = entry.id;
   }
 
   async function chooseFile(title, extensions) {
@@ -204,7 +239,11 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
     }
     if (document.kind === 'account') state.accountSaved = unlockedFor(document);
     state[document.kind] = document;
-    if (document.kind === 'slot') await loadFeatured();
+    if (document.kind === 'slot') {
+      const source = state.found.find(({ file: candidate, name }) => candidate === file && /^save\d*\.hg$/i.test(name));
+      if (source) await readHangarProfile(state.found, file);
+      await loadFeatured();
+    }
     return `Se abrió ${document.filename} con un respaldo de ${backup.count} ${backup.count === 1 ? 'archivo' : 'archivos'}.`;
   }
 
@@ -255,6 +294,15 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
     state: () => {},
     'live:open': () => livePanel.showPanel(),
     'hangar:next': () => loadFeatured(true),
+    'hangar:open-profile': () => load(previewSource?.file, 'slot'),
+    'hangar:refresh': async () => {
+      if (!discoverLocal) throw new Error('Abre una partida del perfil local para actualizar el hangar.');
+      const local = await detectProfiles();
+      if (!await readHangarProfile(local)) throw new Error('Elige una ranura de Steam o PC para actualizar la flota.');
+      state.found = local;
+      await loadFeatured(false, { showActive: true });
+      return 'Flota actualizada desde el guardado del juego.';
+    },
     'hangar:photo': async () => {
       if (!state.featured) throw new Error('Selecciona primero una nave en el Hangar.');
       const file = await chooseFile('Foto de la nave destacada', ['jpg', 'jpeg', 'png', 'webp']);
@@ -265,6 +313,8 @@ async function createDesktop({ show = true, discoverLocal = true, ensureGameClos
       if (Math.max(width, height) > 1400) image = image.resize(width >= height ? { width: 1400 } : { height: 1400 });
       await fs.mkdir(photos, { recursive: true });
       await writeFileAtomically(photoFile(state.featured.id), image.toJPEG(87));
+      photoLinks.set(state.featured.id, state.featured.appearance);
+      await rememberFeature();
       await loadFeatured();
       return 'Foto guardada para la nave destacada.';
     },
